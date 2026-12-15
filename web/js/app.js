@@ -15,9 +15,9 @@ const S = { data: null, nation: null, market: null, view: 'title', codexFrom: 't
   draftName: '', busy: false, confirmReset: false, target: null, mission: 'raid', send: { raider: 0, lancer: 0, dread: 0 } };
 const fmtDur = ms => {
   const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  return `${h}h ${String(m).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s`;
+  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s` : `${m}m ${String(sec).padStart(2, '0')}s`;
 };
-// hint mode: advisors (default) | exact | off; beta bypass: false (3h cooldown) | true (unlimited)
+// hint mode: advisors (default) | exact | off; beta bypass: false (30m cooldown) | true (unlimited)
 const pref = {
   get hints() { try { return localStorage.getItem('ta.hints2') || 'advisors'; } catch { return 'advisors'; } },
   set hints(v) { try { localStorage.setItem('ta.hints2', v); } catch { /* ignore */ } },
@@ -126,6 +126,23 @@ function vFounding() {
 }
 
 /* ---------- HUD + tabs ---------- */
+const DEC_META = {
+  vigorous: { label: 'Vigorous', cls: 'up', desc: 'Civic institutions hold public confidence with no Decadence drag.' },
+  strained: { label: 'Drifting', cls: 'c', desc: 'Institutional strain is climbing. Rebuild Civic Trust before hitting 65 Decadence.' },
+  decadent: { label: 'Decadent', cls: 'dn', desc: 'Lumen income −20%, passive AP −35%, combat −15%, foundry fees +25%, bonus yield disabled. Seek a Saving Grace dispatch to recover.' },
+  recovered: { label: 'Renewed', cls: 'up', desc: 'Structural reform pulled your civilization back from Decadence. Keep Civic Trust healthy.' },
+  permanent: { label: 'Permanent Decadence', cls: 'dn', desc: 'Institutional rot and cynicism have hardened permanently. Third Ascension is sealed.' },
+};
+function decChips(de, exact = true) {
+  if (!de || (!de.trust && !de.dec && !de.fate)) return '';
+  const out = [];
+  if (de.trust) out.push(`<span class="chip ${de.trust > 0 ? 'up' : 'dn'}">${exact ? sign(de.trust) : (de.trust > 0 ? '▲' : '▼')} Civic Trust</span>`);
+  if (de.dec) out.push(`<span class="chip ${de.dec < 0 ? 'up' : 'dn'}">${exact ? sign(de.dec) : (de.dec > 0 ? '▲' : '▼')} Decadence</span>`);
+  if (exact && de.fate === 'grace') out.push('<span class="chip up">Saving Grace Reform</span>');
+  if (exact && de.fate === 'fatal') out.push('<span class="chip dn">Seals Decline</span>');
+  return out.join('');
+}
+
 function hud() {
   const n = S.nation, d = DOCTRINES[n.doctrine], ready = E.tierReady(n);
   E.syncDispatches(n);
@@ -134,13 +151,17 @@ function hud() {
   const alerts = [];
   if (n.incoming.length) alerts.push(`${n.incoming.length} hostile fleet${n.incoming.length > 1 ? 's' : ''} inbound`);
   if (E.blockaded(n)) alerts.push(`Blockaded for ${n.blockadeUntil - n.turn} turns`);
+  const decMeta = DEC_META[n.decState] || DEC_META.vigorous;
+  const decBar = E.inDecadencePhase(n)
+    ? `<div class="dec-bar"><span>Civic Trust <b class="${n.civicTrust >= 60 ? 'up' : n.civicTrust < 40 ? 'dn' : ''}">${Math.round(n.civicTrust)}</b></span><span>Decadence <b class="${n.decadence >= 65 ? 'dn' : n.decadence >= 35 ? 'c' : 'up'}">${Math.round(n.decadence)}</b></span><span class="tag dec-${n.decState}">${esc(decMeta.label)}</span>${n.decState === 'decadent' ? '<span class="small dn">−20% Lm · −35% AP · −15% Combat · +25% Mfg fee</span>' : n.decState === 'permanent' ? '<span class="small dn">Third Ascension sealed</span>' : ''}</div>`
+    : '';
   const dBadge = pref.bypass ? '∞ (Beta bypass)' : `${n.dispatches}/${DISPATCH_MAX} dispatches`;
   return `<div class="hud"><div class="top"><div><span class="nm">${esc(n.name)}</span> <span class="pill" style="color:${d.color}">${d.name}</span> <span class="tag beta">BETA</span></div>
   <div class="row" style="gap:14px"><span class="small mute">${TIERS[n.tier - 1].name} · ${TIERS[n.tier - 1].sub} · turn ${n.turn} · ${dBadge}</span></div></div>
-  ${resStrip(n)}
+  ${resStrip(n)}${decBar}
   ${alerts.length ? `<div class="alert">${alerts.map(esc).join(' · ')}</div>` : ''}
   <div class="meters">${STATS.map(x => `<div class="m"><b>${x.name}</b><span>${Math.round(n.stats[x.k])}</span><div class="bar"><i style="width:${n.stats[x.k]}%"></i></div></div>`).join('')}</div>
-  <div class="apbar"><div class="row small" style="justify-content:space-between"><span>Ascension Points <b class="num">${fmt(n.ap)}</b></span><span class="mute">${n.ascended ? 'Third Ascension complete' : `${nextName}: ${fmt(ready.need)} AP${ready.ap ? ' ✓' : ''} · ${PROJECTS_PER_TIER} projects${ready.proj ? ' ✓' : ''} · rite${ready.res ? ' ✓' : ''}`}</span></div><div class="bar"><i style="width:${n.ascended ? 100 : pct}%"></i></div></div></div>`;
+  <div class="apbar"><div class="row small" style="justify-content:space-between"><span>Ascension Points <b class="num">${fmt(n.ap)}</b></span><span class="mute">${n.ascended ? 'Third Ascension complete' : ready.blocked ? 'Ascension blocked (Permanent Decadence)' : `${nextName}: ${fmt(ready.need)} AP${ready.ap ? ' ✓' : ''} · ${PROJECTS_PER_TIER} projects${ready.proj ? ' ✓' : ''} · rite${ready.res ? ' ✓' : ''}`}</span></div><div class="bar"><i style="width:${n.ascended ? 100 : pct}%"></i></div></div></div>`;
 }
 const ICONS = {
   council: '<path d="M4 20h16M6 20V9m12 11V9M3 9l9-5 9 5M10 20v-6h4v6"/>',
@@ -186,7 +207,8 @@ const chips = d => Object.entries(d).filter(([, v]) => v).map(([k, v]) => `<span
 function arrows(d) { return Object.entries(d).filter(([k, v]) => v && k !== 'ap').sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([k, v]) => `<span class="chip ${v > 0 ? 'up' : 'dn'}">${v > 0 ? '▲' : '▼'} ${LBL[k]}</span>`).join(''); }
 
 function vRecess(n, warn) {
-  const left = E.nextDispatchIn(n), hrs = Math.round(DISPATCH_RECHARGE_MS / 3600000);
+  const left = E.nextDispatchIn(n);
+  const cdLbl = DISPATCH_RECHARGE_MS >= 3600000 ? `${Math.round(DISPATCH_RECHARGE_MS / 3600000)}h` : `${Math.round(DISPATCH_RECHARGE_MS / 60000)}m`;
   const out = E.output(n), eff = Math.round(E.efficiency(n) * 100), slots = siteSlots(n.tier);
   const b = n.projects.building, bName = b ? E.projectById(b.id).name : '';
   const plantList = Object.values(PLANTS);
@@ -205,7 +227,7 @@ function vRecess(n, warn) {
   <section class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:6px">
       <p class="kicker">Council in Recess</p>
-      <span class="tag">0/${DISPATCH_MAX} dispatches ready · 1 every ${hrs}h</span>
+      <span class="tag">0/${DISPATCH_MAX} dispatches ready · 1 every ${cdLbl}</span>
     </div>
     <h2>Next dispatch arrives in <span class="num" id="cd-timer">${fmtDur(left)}</span></h2>
     <p class="mute">Up to ${DISPATCH_MAX} dispatches store up while you're away. Between dispatches, read the Lattice charts, refine raw materials into high-value industrial products, and plan projects or fleet missions.</p>
@@ -247,13 +269,13 @@ function vCouncil() {
   const i = S.data.byId.get(n.issue.id), mode = pref.hints, adv = mode === 'advisors' ? E.advise(n, i) : [];
   const emerg = E.emergency(n, i);
   const tip = n.turn < TIPS.length ? `<div class="card tip"><b>Tip ${n.turn + 1} of ${TIPS.length}.</b> ${esc(TIPS[n.turn])}</div>` : '';
-  const main = `${warn}${tip}<article class="card issue"><div class="meta"><span class="tag">${esc(i.c)}</span><span>${TIERS[i.t - 1].name}</span>${n.issue.follow ? '<span class="tag f">Follow-up</span>' : ''}<span>Dispatch ${n.turn + 1}</span></div>
+  const main = `${warn}${tip}<article class="card issue"><div class="meta"><span class="tag ${i.c === 'Decadence' ? 'dec-tag' : ''}">${esc(i.c)}</span><span>${TIERS[i.t - 1].name}</span>${n.issue.follow ? '<span class="tag f">Follow-up</span>' : ''}<span>Dispatch ${n.turn + 1}</span></div>
   <h2>${esc(i.ti)}</h2><p>${esc(i.p)}</p>
-  ${i.o.map((o, j) => { const { d, bonusLumen } = E.effectiveDeltas(n, i, o), pd = E.projected(n, d);
+  ${i.o.map((o, j) => { const { d, bonusLumen } = E.effectiveDeltas(n, i, o), pd = E.projected(n, d), de = E.decadenceEffect(n, i, o);
     const who = adv.filter(a => a.pick === j).map(a => a.name);
     const extra = (o.c ? `<span class="chip c">${o.c} ${o.p > 0 ? '▲' : '▼'}</span>` : '') + (bonusLumen ? `<span class="chip up">+${bonusLumen} Lumen</span>` : '');
-    const body = mode === 'exact' ? chips(pd) + (o.c ? `<span class="chip c">${o.c} ${sign(o.p)}%</span>` : '') + (bonusLumen ? `<span class="chip up">+${bonusLumen} Lumen</span>` : '')
-      : mode === 'advisors' ? arrows(pd) + extra + (who.length ? `<span class="chip adv">${who.join(' & ')} back${who.length > 1 ? '' : 's'} this</span>` : '') : '';
+    const body = mode === 'exact' ? chips(pd) + decChips(de, true) + (o.c ? `<span class="chip c">${o.c} ${sign(o.p)}%</span>` : '') + (bonusLumen ? `<span class="chip up">+${bonusLumen} Lumen</span>` : '')
+      : mode === 'advisors' ? arrows(pd) + decChips(de, false) + extra + (who.length ? `<span class="chip adv">${who.join(' & ')} back${who.length > 1 ? '' : 's'} this</span>` : '') : '';
     const cost = E.optionCost(n, i, o), miss = E.shortfall(n, cost), locked = miss.length && !emerg;
     return `<button class="opt ${locked ? 'locked' : ''}" data-opt="${j}" ${locked ? 'disabled' : ''}><b>${'ABCD'[j]}</b>${esc(o.x)}<span class="chips">${costChips(cost)}${body}</span>${miss.length ? `<span class="need">${locked ? 'Needs' : 'Short of'} ${esc(miss.join(', '))}</span>` : ''}</button>`; }).join('')}
   ${emerg ? '<div class="alert">You can\'t afford any response in full. Any choice becomes an emergency decree: it goes ahead with what you have, but costs Stability and Political Freedom.</div>' : ''}
@@ -266,7 +288,7 @@ function vResult(r) {
   const mfgTxt = r.mfg && Object.keys(r.mfg).length ? ` · refined ${Object.entries(r.mfg).map(([k, v]) => `+${v} ${CN[k].short}`).join(', ')}` : '';
   return `<div class="lay"><div><article class="card result ${r.events.some(e => /Third Ascension/.test(e)) ? 'ascend' : ''}"><p class="kicker">Outcome · turn ${n.turn}</p><h2>${esc(r.title)}</h2>
   <p class="mute">You chose: ${esc(r.choice)}</p><p>${esc(r.outcome)}</p>
-  <div class="chips">${r.cost ? costChips(r.cost) : ''}${chips(r.d)}${r.shocks.map(s => `<span class="chip c">${esc(s.name)} ${sign(s.pct)}%</span>`).join('')}${r.bonusLumen ? `<span class="chip up">+${r.bonusLumen} Lumen bonus</span>` : ''}</div>
+  <div class="chips">${r.cost ? costChips(r.cost) : ''}${chips(r.d)}${decChips(r.dec, true)}${r.shocks.map(s => `<span class="chip c">${esc(s.name)} ${sign(s.pct)}%</span>`).join('')}${r.bonusLumen ? `<span class="chip up">+${r.bonusLumen} Lumen bonus</span>` : ''}</div>
   <p class="small mute" style="margin-top:12px">This turn: ${sign(fmt(r.income))} Lumen after fleet upkeep · extractors ${typeof r.prod === 'object' ? RAW_COMMODITIES.filter(c => r.prod[c.id]).map(c => `+${r.prod[c.id]} ${c.short}`).join(', ') || 'idle' : `+${r.prod}`}${mfgTxt}${r.fuel ? ` · fleet fuel −${r.fuel} He-3` : ''} · +${r.passive} Ascension Points.</p>
   ${r.follow ? `<div class="ev">A follow-up is coming: <b>${esc(r.follow)}</b></div>` : ''}
   ${r.events.map(e => `<div class="ev">${esc(e)}</div>`).join('')}
@@ -287,10 +309,16 @@ async function choose(j) {
 }
 
 /* ---------- market + portfolio ---------- */
-function change(id, back = 10) { const h = S.market.h[id]; const a = h[Math.max(0, h.length - 1 - back)], b = h[h.length - 1]; return (b - a) / a * 100; }
+function change(id, back = 10) {
+  const h = S.market?.h?.[id]; if (!h?.length) return 0;
+  const a = h[Math.max(0, h.length - 1 - back)], b = h[h.length - 1];
+  return a ? (b - a) / a * 100 : 0;
+}
 function spark(id, w = 90, h = 30) {
-  const a = S.market.h[id].slice(-40), mn = Math.min(...a), mx = Math.max(...a), r = mx - mn || 1;
-  const pts = a.map((v, i) => `${(i / (a.length - 1) * w).toFixed(1)},${(h - 2 - (v - mn) / r * (h - 4)).toFixed(1)}`).join(' ');
+  const a = (S.market?.h?.[id] || []).slice(-40);
+  if (!a.length) return '';
+  const mn = Math.min(...a), mx = Math.max(...a), r = mx - mn || 1, denom = Math.max(1, a.length - 1);
+  const pts = a.map((v, i) => `${(i / denom * w).toFixed(1)},${(h - 2 - (v - mn) / r * (h - 4)).toFixed(1)}`).join(' ');
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${CN[id].color}" stroke-width="1.6"/></svg>`;
 }
 function portfolio() {
@@ -336,9 +364,10 @@ function vMarket() {
 }
 function drawChart() {
   const el = $('chart'); if (!el) return;
-  const W = el.clientWidth, H = el.clientHeight, a = S.market.h[S.comm], c = CN[S.comm];
-  const mn = Math.min(...a), mx = Math.max(...a), pad = (mx - mn) * 0.1 || 1, lo = mn - pad, hi = mx + pad, L = 48, B = 20;
-  const x = i => L + i / (a.length - 1) * (W - L - 6), y = v => 6 + (hi - v) / (hi - lo) * (H - B - 6);
+  const W = el.clientWidth, H = el.clientHeight, a = S.market?.h?.[S.comm], c = CN[S.comm];
+  if (W < 70 || H < 40 || !a?.length || !c) return;
+  const mn = Math.min(...a), mx = Math.max(...a), pad = (mx - mn) * 0.1 || 1, lo = mn - pad, hi = mx + pad, L = 48, B = 20, denom = Math.max(1, a.length - 1);
+  const x = i => L + i / denom * (W - L - 6), y = v => 6 + (hi - v) / (hi - lo) * (H - B - 6);
   const ticks = [lo + (hi - lo) * 0.15, (lo + hi) / 2, hi - (hi - lo) * 0.15];
   const line = a.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
   el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${c.name} price history">
@@ -558,6 +587,24 @@ function vDossier(n) {
     </div>
   </section>`;
 }
+function vDecadenceCard(n) {
+  const decOn = E.inDecadencePhase(n), meta = DEC_META[n.decState] || DEC_META.vigorous;
+  if (!decOn) {
+    return `<section class="card" style="grid-column:1/-1"><div class="row" style="justify-content:space-between"><h2>Civic Cohesion &amp; Decadence</h2><span class="tag">Unlocks at Type II · 600 AP</span></div>
+    <p class="small mute">In the late mid-game (Type II at 600+ AP) and late game (Type III), <b>Civic Trust</b> and the <b>Decadence Index</b> track institutional health. Short-term indulgence, corruption, rentier stagnation, heavy taxation on a shrinking base, and weak governance push a civilization toward Decadence; transparent institutions, productive craft, and civic cohesion keep it vigorous.</p></section>`;
+  }
+  return `<section class="card" style="grid-column:1/-1">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <h2>Civic Cohesion &amp; Decadence</h2>
+      <span class="tag dec-${n.decState}">${esc(meta.label)}</span>
+    </div>
+    <p class="${meta.cls === 'dn' ? 'small dn' : 'small'}">${esc(meta.desc)}</p>
+    <div class="sbar"><span>Civic Trust</span><div class="bar"><i style="width:${n.civicTrust}%;background:var(--good)"></i></div><span>${Math.round(n.civicTrust)}</span></div>
+    <div class="sbar"><span>Decadence Index</span><div class="bar"><i style="width:${n.decadence}%;background:${n.decadence >= 65 ? 'var(--bad)' : n.decadence >= 35 ? '#ffd27a' : 'var(--cold)'}"></i></div><span>${Math.round(n.decadence)}</span></div>
+    ${n.decState === 'decadent' ? `<p class="small dn" style="margin-top:8px">Critical threshold: keep Decadence below 80 and watch for a <b>Saving Grace</b> dispatch (${n.decTurns || 0}/8 extreme turns before permanent ossification).</p>` : ''}
+    <p class="small mute" style="margin-top:8px">Decadence hits at <b>65</b> and turns permanent at <b>92</b> or after prolonged stagnation. To recover: break corruption, build real output over speculation, and pass a painful <b>Saving Grace</b> reform dispatch.</p>
+  </section>`;
+}
 function vNation() {
   const n = S.nation, d = DOCTRINES[n.doctrine], w = HOMEWORLDS[n.world];
   const steps = [...TIERS.map(t => ({ name: t.name, sub: t.sub, at: E.tierAt(n, t.n), on: n.tier >= t.n })), { name: 'Ascension', sub: 'Galaxy', at: ASCENSION_AT, on: n.ascended }];
@@ -568,19 +615,21 @@ function vNation() {
   <p class="small mute" style="margin-top:10px">Each turn: ${sign(E.incomePerTurn(n))} Lumen after upkeep, +${E.production(n)} ${CN[w.prod].short}, +${E.passiveAP(n)} Ascension Points. Stability drifts toward a level set by your Economy and how balanced your freedoms are.</p>
   <h3 style="margin-top:16px">The climb</h3><div class="ladder">${steps.map(s => `<div class="${s.on ? 'on' : ''}"><b>${s.name}</b>${s.sub}<br><span class="mute">${fmt(s.at)} AP</span></div>`).join('')}</div>
   <p class="small mute">Each step also needs ${PROJECTS_PER_TIER} working projects from the stage before it.</p></section>
+  ${vDecadenceCard(n)}
   ${vDossier(n)}
   <section class="card"><h2>Chronicle</h2>${n.log.slice(0, 25).map(l => `<div class="log"><span class="small mute">Turn ${l.t}</span> ${esc(l.text)}</div>`).join('') || '<p class="mute">No entries yet.</p>'}</section>
   <section class="card"><h2>Settings</h2>${account()}
   <p style="margin:14px 0 6px"><b>Dispatch hints</b></p><div class="row">${[['advisors', 'Advisors'], ['exact', 'Exact numbers'], ['off', 'None']].map(([k, l]) => `<button data-hints="${k}" class="${pref.hints === k ? 'pri' : ''}">${l}</button>`).join('')}</div>
   <p class="small mute">Advisors show direction only and who backs each option. Exact numbers make choices easier and less interesting.</p>
-  <p style="margin:14px 0 6px"><b>Beta dispatch cooldown</b> <span class="tag beta">BETA</span></p><div class="row"><button data-bypass="0" class="${!pref.bypass ? 'pri' : ''}">3h cooldown (Normal)</button><button data-bypass="1" class="${pref.bypass ? 'pri' : ''}">Bypass (Beta testing)</button></div>
-  <p class="small mute">Normally you store up to ${DISPATCH_MAX} dispatches (1 every 3 hours). Enable Bypass while beta testing to play dispatches without waiting.</p>
+  <p style="margin:14px 0 6px"><b>Beta dispatch cooldown</b> <span class="tag beta">BETA</span></p><div class="row"><button data-bypass="0" class="${!pref.bypass ? 'pri' : ''}">30m cooldown (Normal)</button><button data-bypass="1" class="${pref.bypass ? 'pri' : ''}">Bypass (Beta testing)</button></div>
+  <p class="small mute">Normally you store up to ${DISPATCH_MAX} dispatches (1 every 30 minutes). Enable Bypass while beta testing to play dispatches without waiting.</p>
   <div class="row" style="margin-top:12px"><button class="ghost" data-a="codex">Codex</button><button class="ghost" data-a="title">Title screen</button><button data-a="reset" class="${S.confirmReset ? 'pri' : ''}">${S.confirmReset ? 'Tap again to abandon this civilization' : 'Start a new civilization'}</button></div></section></div>`;
 }
 function vHow() {
   return `<section class="card"><h2>How to play</h2>
-  <p>Each turn a dispatch arrives with three or four options. Your choice changes six stats and your Ascension Points, can move a commodity's price, and may trigger a follow-up. Stats near 0 or 100 resist change, and Stability settles toward a level set by your Economy and how balanced your freedoms are.</p>
+  <p>Each turn a dispatch arrives (1 every 30 minutes, up to ${DISPATCH_MAX} stored) with three or four options. Your choice changes six stats and your Ascension Points, can move a commodity's price, and may trigger a follow-up. Stats near 0 or 100 resist change, and Stability settles toward a level set by your Economy and how balanced your freedoms are.</p>
   <p>Lumen Income fills your treasury, Extractors harvest raw commodities, and Metallurgy &amp; Industrial Plants refine raw materials into high-value manufactured products (Cryo-Superconductors, Phase-Locked Cores, Antimatter Drives, and Astral Meta-Alloys) to sell on the Lattice market or fuel advanced works. To climb to the next Type you need Ascension Points, two working projects from your current stage, and the Ascension Rite. The Third Ascension needs ${fmt(ASCENSION_AT)} AP and two Type III projects.</p>
+  <p>As your civilization approaches Type III (600+ AP), <b>Civic Trust</b> and <b>Decadence</b> become active. Short-term indulgence, corruption, stagnation, and eroding trust breed Decadence—slowing income, AP, and industry—until you pass a difficult <b>Saving Grace</b> reform dispatch or fall into Permanent Decadence.</p>
   <p>Rivals start raiding after turn ${PROTECT_TURNS}. Build a Naval Yard to raise Raiders, Lancers and Dreadnoughts: Raiders beat Dreadnoughts, Lancers beat Raiders, Dreadnoughts beat Lancers. Raid rivals for Lumen, blockade them to stop their raids and lift their commodity's price, or besiege them for a share of their production.</p></section>`;
 }
 
@@ -605,7 +654,7 @@ document.addEventListener('click', async e => {
   }
   if (ds.trade) return doTrade(ds.trade);
   if (ds.hints) { pref.hints = ds.hints; render(); return; }
-  if (ds.bypass !== undefined) { pref.bypass = ds.bypass === '1'; render(); toast(pref.bypass ? 'Beta dispatch bypass enabled.' : '3h dispatch cooldown enabled.'); return; }
+  if (ds.bypass !== undefined) { pref.bypass = ds.bypass === '1'; render(); toast(pref.bypass ? 'Beta dispatch bypass enabled.' : '30m dispatch cooldown enabled.'); return; }
   const act = async (err, ok) => { if (err) toast(err); else { await persist(); if (ok) toast(ok); } render(); };
   if (ds.fund) return act(E.fundAP(n, +ds.fund), `+${ds.fund} Ascension Points`);
   if (ds.build) return act(E.build(n, ds.build), 'Construction begins');
@@ -616,7 +665,7 @@ document.addEventListener('click', async e => {
     const info = {}, err = E.manufacture(n, ds.mfg, +ds.batch, false, info);
     return act(err, err ? '' : `Manufactured ${info.produced} ${CN[ds.mfg].short}${info.bonus ? ` (+${info.bonus} bonus)` : ''}`);
   }
-  if (ds.plantAuto) return act(E.toggleAutoPlant(n, ds.plantAuto), n.plants[ds.plantAuto]?.auto ? 'Auto-run disabled' : 'Auto-run enabled');
+  if (ds.plantAuto) return act(E.toggleAutoPlant(n, ds.plantAuto), n.plants[ds.plantAuto]?.auto ? 'Auto-run enabled' : 'Auto-run disabled');
   if (ds.mail) { const m = n.mail.find(x => x.id === +ds.mail); if (m) { m.read = true; S.openMail = S.openMail === m.id ? null : m.id; S.tab = 'comms'; persist(); render(); } return; }
   if (ds.repair) return act(E.repair(n, ds.repair), 'Repaired');
   if (ds.ship) return act(E.buyShips(n, ds.ship, +ds.n), `Commissioned ${ds.n} ${SHIPS[ds.ship].name}${+ds.n > 1 ? 's' : ''}`);

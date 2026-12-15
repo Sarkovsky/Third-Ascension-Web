@@ -164,10 +164,19 @@ export const localNation = () => ls.get(LK.nation);
 const marketRef = () => fb.F.doc(fb.db, 'market', 'global');
 
 // Run fn(market) atomically; returns fn's result. Shared market catches up on time-based ticks first.
-async function withMarket(fn) {
+async function withMarket(fn, readOnly = false) {
   if (isShared()) {
     const path = 'market/global';
     try {
+      if (readOnly) {
+        const s = await fb.F.getDoc(marketRef());
+        if (s.exists()) {
+          const raw = s.data();
+          const hasAllKeys = raw?.p && ['he3', 'dmo', 'alloy', 'anti', 'cryo', 'core', 'drive', 'frame'].every(k => raw.p[k] > 0 && Array.isArray(raw.h?.[k]));
+          const ticksDue = Math.floor((Date.now() - (raw.lastTick || 0)) / MARKET_TICK_MS);
+          if (hasAllKeys && ticksDue <= 0) return fn(raw);
+        }
+      }
       return await fb.F.runTransaction(fb.db, async tx => {
         const s = await tx.get(marketRef());
         const m = s.exists() ? s.data() : newMarket();
@@ -188,7 +197,7 @@ async function withMarket(fn) {
   return out;
 }
 
-export async function getMarket() { return withMarket(m => structuredClone(m)); }
+export async function getMarket() { return withMarket(m => structuredClone(m), true); }
 export const marketTrade = fn => withMarket(fn);
 export async function marketShock(id, pct, text) {
   const k = isShared() ? SHARED_SHOCK_SCALE : 1;

@@ -1,6 +1,8 @@
 // Nation rules: dispatches, perks, linked stats, production, projects, tiers, doctrine drift,
 // fleets and rival nations.
-import { DOCTRINES, DELTA_KEYS, TIERS, ASCENSION_AT, DISPATCH_MAX, DISPATCH_RECHARGE_MS, COMMODITIES, RAW_COMMODITIES, COMM_BY_NAME, HOMEWORLDS, FOUNDING,
+import { DOCTRINES, DELTA_KEYS, TIERS, ASCENSION_AT, DISPATCH_MAX, DISPATCH_RECHARGE_MS,
+  DECADENCE_PHASE_AP, DECADENCE_FALL_AT, DECADENCE_RECOVER_AT, DECADENCE_TRUST_MIN, DECADENCE_PERMANENT_AT,
+  COMMODITIES, RAW_COMMODITIES, COMM_BY_NAME, HOMEWORLDS, FOUNDING,
   PROJECTS, PROJECTS_PER_TIER, SHIPS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, EXTRACTOR_GROWTH, HOME_BONUS, siteSlots,
   PLANTS, PLANT_MAX_LVL, PLANT_GROWTH, RITES, FUEL_PER_SHIPS, AP_ANTI_PER_10 } from './content.js';
 import { battle, strength, count, morale, fleetLine, TYPES } from './combat.js';
@@ -68,9 +70,12 @@ export function migrate(n, data, r = Math.random) {
   }
   n.mail ??= []; n.mailSeq ??= 0; n.fuelStarved ??= false;
   n.dispatches ??= DISPATCH_MAX; n.dispatchAt ??= Date.now();
+  n.civicTrust ??= 65; n.decadence ??= 0; n.decState ??= 'vigorous'; n.decTurns ??= 0; n.decSeenPhase ??= false;
   n.v = 3;
   return n;
 }
+
+export const inDecadencePhase = n => n.tier >= 3 || (n.tier >= 2 && n.ap >= DECADENCE_PHASE_AP) || (n.decState && n.decState !== 'vigorous') || (n.decadence || 0) > 0;
 
 export const homeProd = n => HOMEWORLDS[n.world].prod;
 export function sectorName(n, data, t = n.tier) {
@@ -93,9 +98,9 @@ export const tierAt = (n, t) => { const at = TIERS[t - 1].at; return t === 2 && 
 export const riteFor = n => RITES[n.tier < 3 ? n.tier + 1 : 4];
 export const hasRite = n => Object.entries(riteFor(n)).every(([k, v]) => n.hold[k].q >= v);
 export function tierReady(n) {
-  const res = hasRite(n);
-  if (n.tier >= 3) return { ap: n.ap >= ASCENSION_AT, proj: activeOf(n, 3) >= PROJECTS_PER_TIER, res, need: ASCENSION_AT };
-  return { ap: n.ap >= tierAt(n, n.tier + 1), proj: activeOf(n, n.tier) >= PROJECTS_PER_TIER, res, need: tierAt(n, n.tier + 1) };
+  const res = hasRite(n), blocked = n.decState === 'permanent';
+  if (n.tier >= 3) return { ap: n.ap >= ASCENSION_AT, proj: activeOf(n, 3) >= PROJECTS_PER_TIER, res, blocked, need: ASCENSION_AT };
+  return { ap: n.ap >= tierAt(n, n.tier + 1), proj: activeOf(n, n.tier) >= PROJECTS_PER_TIER, res, blocked: false, need: tierAt(n, n.tier + 1) };
 }
 const riteLine = r => Object.entries(r).map(([k, v]) => `${v} ${COMMODITIES.find(c => c.id === k).short}`).join(', ');
 function payRite(n) { const r = riteFor(n); for (const [k, v] of Object.entries(r)) n.hold[k].q -= v; return riteLine(r); }
@@ -103,7 +108,7 @@ function climb(n, events) {
   for (;;) {
     const t = tierReady(n);
     if (n.tier < 3 && t.ap && t.proj && t.res) { const paid = payRite(n); n.tier++; events.push(`${TIERS[n.tier - 1].name} reached: ${TIERS[n.tier - 1].sub}. The ascension rite consumed ${paid}. Larger dispatches and projects open up.`); continue; }
-    if (n.tier === 3 && !n.ascended && t.ap && t.proj && t.res) { const paid = payRite(n); n.ascended = true; events.push(`The Third Ascension is complete, fuelled by ${paid}. Your civilization commands a galaxy.`); }
+    if (n.tier === 3 && !n.ascended && t.ap && t.proj && t.res && !t.blocked) { const paid = payRite(n); n.ascended = true; events.push(`The Third Ascension is complete, fuelled by ${paid}. Your civilization commands a galaxy.`); }
     return;
   }
 }
@@ -115,6 +120,7 @@ export function reqMet(n, rq, market) {
   const m = rq.match(/(Economy|Civil Freedom|Political Freedom|Energy Output|Lumen Income|Stability|Ascension Points) (above|below) (\d+)/);
   if (m) { const v = m[1] === 'Ascension Points' ? n.ap : n.stats[REQ[m[1]]]; return m[2] === 'above' ? v > +m[3] : v < +m[3]; }
   if (/(?:tier|Type) (?:2\+|II\+)/i.test(rq)) return n.tier >= 2;
+  if (/Civilization in Decadence/i.test(rq)) return n.decState === 'decadent';
   if (/Security threat|Fleet loyalty/.test(rq)) return n.incoming.length > 0 || count(n.fleet) > 0;
   if (/price .* below -15%/.test(rq) && market) return COMMODITIES.some(c => { const h = market.h[c.id]; const a = h[Math.max(0, h.length - 10)]; return h[h.length - 1] < a * 0.85; });
   return null;
@@ -125,15 +131,21 @@ export function drawIssue(n, data, market, r = Math.random) {
   const due = n.queue.filter(q => q.due <= n.turn).sort((a, b) => a.due - b.due)[0];
   if (due) { n.queue = n.queue.filter(q => q !== due); const i = data.byId.get(due.id); if (i && !recent.has(i.id)) return { id: i.id, follow: true }; }
   const doc = DOCTRINES[n.origin], cur = DOCTRINES[n.doctrine], coolK = new Set(n.recentK.slice(-8)), seen = new Set(n.recent);
+  const decOn = inDecadencePhase(n);
   const pool = [];
   for (const t of [1, 2, 3]) {
     if (t > n.tier) continue;
     for (const i of data.byTier[t]) {
       if (seen.has(i.id) || coolK.has(i.k)) continue;
+      if (i.c === 'Decadence' && !decOn) continue;
+      if (/Civilization in Decadence/i.test(i.rq) && n.decState !== 'decadent') continue;
       let w = t === n.tier ? 1 : 0.25;
       if (i.s === n.home[t]) w *= 3;
       const ok = reqMet(n, i.rq, market);
       w *= ok === true ? (i.rq === 'Always' ? 1 : 2) : ok === false ? 0.15 : 1;
+      if (i.c === 'Decadence') {
+        w *= n.decState === 'decadent' ? (/Civilization in Decadence/i.test(i.rq) ? 7 : 4) : n.decState === 'strained' ? 2.5 : 1.8;
+      }
       if (n.turn < 12 && doc.early.includes(i.k)) w *= 6; else if (cur.early.includes(i.k)) w *= 1.5;
       pool.push([i, w]);
     }
@@ -179,11 +191,25 @@ export function doctrineOf(s, band = 20) {
   return hub >= 0 ? (exp < 0 ? 'vigil' : 'forge') : (exp < 0 ? 'commons' : 'wayfare');
 }
 
+export function decadenceEffect(n, issue, o) {
+  if (Array.isArray(o.dec)) return { trust: o.dec[0], dec: o.dec[1], fate: o.fate || null };
+  if (!inDecadencePhase(n)) return { trust: 0, dec: 0, fate: null };
+  const { d } = effectiveDeltas(n, issue, o);
+  let trust = 0, dec = 0;
+  if (d.civil <= -3 || d.polit <= -3) { trust -= 2; dec += 2; }
+  else if (d.civil >= 3 || d.polit >= 3) { trust += 2; dec -= 1; }
+  if (d.lumen >= 3 && d.stab <= -2) { trust -= 2; dec += 3; }
+  else if (d.stab >= 2 && (d.ap >= 4 || d.energy >= 2)) { trust += 1; dec -= 1; }
+  return { trust, dec, fate: null };
+}
+
 /* ---------- economy per turn ---------- */
+const decIncomeMod = n => n.decState === 'permanent' ? 0.75 : n.decState === 'decadent' ? 0.8 : 1;
+const decApMod = n => n.decState === 'permanent' ? 0.6 : n.decState === 'decadent' ? 0.65 : 1;
 export const upkeep = n => TYPES.reduce((a, t) => a + n.fleet[t] * SHIPS[t].upkeep, 0);
-export const grossIncome = n => R(n.stats.lumen * 1.5 * n.tier * (n.doctrine === 'commons' ? 0.9 : 1) * (1 + mods(n).income) * (n.blockadeUntil > n.turn ? 0.7 : 1));
+export const grossIncome = n => R(n.stats.lumen * 1.5 * n.tier * (n.doctrine === 'commons' ? 0.9 : 1) * (1 + mods(n).income) * (n.blockadeUntil > n.turn ? 0.7 : 1) * decIncomeMod(n));
 export const incomePerTurn = n => grossIncome(n) - upkeep(n);
-export const passiveAP = n => R(n.stats.energy / 10 * n.tier * (n.doctrine === 'vigil' ? 0.8 : 1)) + mods(n).apTurn;
+export const passiveAP = n => R(n.stats.energy / 10 * n.tier * (n.doctrine === 'vigil' ? 0.8 : 1) * decApMod(n)) + mods(n).apTurn;
 export const gridPower = n => Math.floor(n.stats.energy / 4);
 export const siteLevels = n => n.sites.reduce((a, x) => a + x.lvl, 0);
 export const efficiency = n => Math.min(1, gridPower(n) / (siteLevels(n) || 1));
@@ -270,18 +296,25 @@ export function decide(n, data, optIdx, r = Math.random, bypass = false) {
   n.ap = Math.max(0, n.ap + d.ap);
   n.treasury += bonusLumen;
   const rep = { issueId: issue.id, title: issue.ti, choice: o.x, outcome: o.q, d: applied, bonusLumen, cost, events: decree ? [`Emergency decree: you lacked ${miss.join(', ')}, so the order was forced through. Stability and Political Freedom suffer.`] : [], shocks: [] };
+  if (inDecadencePhase(n) || Array.isArray(o.dec)) {
+    const de = decadenceEffect(n, issue, o);
+    const trustDelta = de.trust + (decree ? -4 : 0), decDelta = de.dec + (decree ? 4 : 0);
+    n.civicTrust = clamp(r1((n.civicTrust ?? 65) + trustDelta), 0, 100);
+    n.decadence = clamp(r1((n.decadence ?? 0) + decDelta), 0, 100);
+    rep.dec = { trust: trustDelta, dec: decDelta, fate: de.fate };
+  }
   if (o.c && o.p) rep.shocks.push({ id: COMM_BY_NAME[o.c], pct: o.p, name: o.c, text: `${issue.ti}: ${o.c} ${o.p > 0 ? '+' : ''}${o.p}%` });
   const recentF = new Set(n.recent.slice(-30));
   if (o.f && !recentF.has(o.f) && !n.queue.some(q => q.id === o.f)) { n.queue.push({ id: o.f, due: n.turn + 1 + Math.floor(r() * 3) }); rep.follow = data.byId.get(o.f)?.ti; }
   n.recent.push(issue.id); if (n.recent.length > 300) n.recent.shift();
   n.recentK.push(issue.k); if (n.recentK.length > 20) n.recentK.shift();
   log(n, `${issue.ti}: ${o.x}`, 'decision');
-  endTurn(n, rep, r);
+  endTurn(n, rep, r, data);
   n.last = rep; n.issue = null;
   return rep;
 }
 
-function endTurn(n, rep, r) {
+function endTurn(n, rep, r, data) {
   n.turn++;
   const m = mods(n), s = n.stats;
   // linked stats
@@ -323,6 +356,51 @@ function endTurn(n, rep, r) {
   // doctrine drift
   const before = n.doctrine; n.doctrine = doctrineOf(s);
   if (n.doctrine !== before) rep.events.push(`Your people drift toward ${DOCTRINES[n.doctrine].name}. Its perk and weakness now apply.`);
+  // decadence & civic trust (late mid-game to late game)
+  if (inDecadencePhase(n)) {
+    if (!n.decSeenPhase) {
+      n.decSeenPhase = true;
+      rep.events.push('Approaching Type III: Civic Trust and Decadence now measure your institutional health. Guard against corruption, stagnation, and short-term indulgence.');
+    }
+    if (n.decState !== 'permanent') {
+      let tDrift = 0, dDrift = 0;
+      if (s.polit < 35 || s.civil < 35 || Math.abs(s.civil - s.polit) > 30) tDrift -= 1.5;
+      if (n.civicTrust < 45) dDrift += 1.5;
+      if (s.econ < 40 || s.stab < 40 || s.energy < 35) dDrift += 1.5;
+      const hasIndustry = Object.values(n.plants || {}).some(x => x.lvl > 0) || n.projects.done.length >= 2;
+      if (n.civicTrust >= 65 && s.stab >= 55 && s.econ >= 55 && hasIndustry) { tDrift += 0.5; dDrift -= 1.5; }
+      n.civicTrust = clamp(r1(n.civicTrust + tDrift), 0, 100);
+      n.decadence = clamp(r1(n.decadence + dDrift), 0, 100);
+      const fate = rep.dec?.fate;
+      if (fate === 'fatal' || n.decadence >= DECADENCE_PERMANENT_AT) {
+        n.decState = 'permanent'; n.decadence = 100;
+        rep.events.push('Permanent Decadence: institutional rot and cynicism have locked in. The Third Ascension is now sealed.');
+      } else if (n.decState === 'decadent') {
+        n.decTurns = n.decadence >= 80 ? (n.decTurns || 0) + 1 : Math.max(0, (n.decTurns || 0) - 1);
+        if (n.decTurns >= 8) {
+          n.decState = 'permanent'; n.decadence = 100;
+          rep.events.push('Permanent Decadence: prolonged stagnation has ossified your civilization beyond recovery.');
+        } else if ((n.decadence < DECADENCE_RECOVER_AT && n.civicTrust >= DECADENCE_TRUST_MIN) || (fate === 'grace' && n.decadence < 50 && n.civicTrust >= 55)) {
+          n.decState = 'recovered'; n.decTurns = 0; n.ap += 40;
+          rep.events.push('Saving Grace realized: hard institutional reforms restored Civic Trust and lifted your civilization out of Decadence (+40 AP).');
+        }
+      } else if (n.decadence >= DECADENCE_FALL_AT) {
+        n.decState = 'decadent'; n.decTurns = 0;
+        rep.events.push('Your civilization has fallen into Decadence! AP gain, Lumen income, industry, and fleet morale suffer. Seek a Saving Grace dispatch to reform.');
+        const sg = ['saving_grace_compact', 'saving_grace_tribunal', 'saving_grace_renewal']
+          .map(k => data?.byTier?.[n.tier]?.find(x => x.k === k && !n.recent.includes(x.id))).filter(Boolean);
+        if (sg.length && !n.queue.some(q => sg.some(x => x.id === q.id))) {
+          const pickSg = sg[Math.floor(r() * sg.length)];
+          n.queue.push({ id: pickSg.id, due: n.turn + 1 });
+        }
+      } else if (n.decadence >= DECADENCE_RECOVER_AT && n.decState !== 'strained') {
+        n.decState = 'strained';
+        rep.events.push('Warning: Decadence is rising in your institutions. Rebuild Civic Trust before crossing the threshold.');
+      } else if (n.decadence < 25 && n.decState === 'strained') {
+        n.decState = 'vigorous';
+      }
+    }
+  }
   // collapse: a setback, not a loss
   if (s.stab <= 5) {
     const lost = R(Math.max(0, n.treasury) * 0.2); n.treasury -= lost; s.stab = 25;
@@ -349,7 +427,7 @@ export function canTrade(n, id, qty, q) {
 }
 export function settle(n, id, qty, q) {
   const h = n.hold[id];
-  if (qty > 0) { h.cost = (h.cost * h.q + q.cost) / (h.q + qty); h.q += qty; } else { h.q += qty; if (!h.q) h.cost = 0; }
+  if (qty > 0) { h.cost = (h.cost * h.q + q.cost) / (h.q + qty); h.q += qty; } else { h.q += qty; if (h.q <= 0) { h.q = 0; h.cost = 0; } }
   n.treasury = r1(n.treasury - q.cost);
   log(n, `${qty > 0 ? 'Bought' : 'Sold'} ${Math.abs(qty)} ${COMMODITIES.find(c => c.id === id).name} at ${q.avg} Lumen`, 'trade');
 }
@@ -414,8 +492,9 @@ export const homeGuard = n => ({ raider: 2 * n.tier, lancer: 2 * n.tier, dread: 
 export const power = n => R(n.ap + strength(n.fleet) * 3);
 export const rivalPower = rv => R(rv.ap + strength(rv.fleet) * 3);
 const fuelMod = n => n.fuelStarved ? 0.75 : 1;
-export function attackMod(n) { return (1 + mods(n).atk) * morale(n.stats.stab) * fuelMod(n); }
-export function defenceMod(n) { return (1.1 + mods(n).def + (n.doctrine === 'vigil' ? 0.25 : 0)) * morale(n.stats.stab) * fuelMod(n); }
+const decCombatMod = n => n.decState === 'permanent' ? 0.8 : n.decState === 'decadent' ? 0.85 : 1;
+export function attackMod(n) { return (1 + mods(n).atk) * morale(n.stats.stab) * fuelMod(n) * decCombatMod(n); }
+export function defenceMod(n) { return (1.1 + mods(n).def + (n.doctrine === 'vigil' ? 0.25 : 0)) * morale(n.stats.stab) * fuelMod(n) * decCombatMod(n); }
 const rivalMorale = rv => 0.75 + clamp(55 + rv.ap / 100, 0, 100) / 200;
 
 export function canLaunch(n, rv, kind, ships) {
@@ -546,6 +625,7 @@ export function canBuildPlant(n, id) {
 }
 export function buildPlant(n, id) {
   const err = canBuildPlant(n, id); if (err) return err;
+  n.plants ??= {}; n.plants[id] ??= { lvl: 0, auto: false, frac: 0 };
   const p = PLANTS[id], st = n.plants[id];
   pay(n, plantCost(id, st.lvl + 1));
   st.lvl++;
@@ -556,9 +636,11 @@ export function mfgFee(n, id) {
   const p = PLANTS[id], st = n.plants?.[id] || { lvl: 0 };
   const lvlDisc = Math.max(0, st.lvl - 1) * 0.1;
   const projDisc = -mods(n).mfgFee;
-  return Math.max(5, R(p.lm * Math.max(0.4, 1 - lvlDisc - projDisc)));
+  const decMult = n.decState === 'permanent' ? 1.35 : n.decState === 'decadent' ? 1.25 : 1;
+  return Math.max(5, R(p.lm * Math.max(0.4, 1 - lvlDisc - projDisc) * decMult));
 }
 export function mfgYieldRate(n, id) {
+  if (n.decState === 'decadent' || n.decState === 'permanent') return 0;
   const st = n.plants?.[id] || { lvl: 0 };
   if (st.lvl < 1) return 0;
   return Math.max(0, (st.lvl - 1) * 0.1 + mods(n).mfgYield);
@@ -572,6 +654,7 @@ export function maxManufacture(n, id) {
   return Math.max(0, maxB);
 }
 export function canManufacture(n, id, batches = 1) {
+  batches = Math.floor(batches);
   const p = PLANTS[id], st = n.plants?.[id];
   if (!p) return 'Unknown recipe.';
   if (p.tier > n.tier) return `Unlocks at ${TIERS[p.tier - 1].name}.`;
@@ -582,6 +665,7 @@ export function canManufacture(n, id, batches = 1) {
   return payable(n, cost);
 }
 export function manufacture(n, id, batches = 1, silent = false, outInfo = null) {
+  batches = Math.floor(batches);
   const err = canManufacture(n, id, batches); if (err) return err;
   const p = PLANTS[id], st = n.plants[id], feeTotal = mfgFee(n, id) * batches;
   let basis = feeTotal;

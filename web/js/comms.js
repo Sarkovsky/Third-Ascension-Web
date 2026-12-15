@@ -79,6 +79,8 @@ export function writeMail(n, data, market, rep, r = Math.random) {
   if (n.turn % 10 === 0) treasuryReport(n);
   for (const ev of rep.events) {
     if (/Warning: /.test(ev)) send(n, 'Fleet Marshal', 'Hostile fleet inbound', ev.replace('Warning: ', '') + ' Commission ships or hold reserves of fuel.', 'war');
+    else if (/fallen into Decadence|Permanent Decadence|Decadence is rising/.test(ev)) send(n, 'Civic Observatory', /Permanent Decadence/.test(ev) ? 'Permanent Decadence locked in' : /fallen/.test(ev) ? 'Crisis: Civilization in Decadence' : 'Civic Trust is eroding', ev, 'war');
+    else if (/Saving Grace realized|Approaching Type III: Civic Trust/.test(ev)) send(n, 'The Accord of Embers', /Saving Grace/.test(ev) ? 'Saving Grace realized' : 'Civic Trust & Decadence', ev, 'report');
     else if (/reached|Third Ascension/.test(ev)) send(n, 'The Accord of Embers', 'A new age', ev, 'report');
   }
 }

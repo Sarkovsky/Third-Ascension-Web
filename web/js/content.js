@@ -18,7 +18,12 @@ export const TIERS = [
 ];
 export const ASCENSION_AT = 3000; // Third Ascension: full command of a galaxy
 export const DISPATCH_MAX = 4;
-export const DISPATCH_RECHARGE_MS = 3 * 60 * 60 * 1000; // 3 hours per dispatch
+export const DISPATCH_RECHARGE_MS = 30 * 60 * 1000; // 30 minutes per dispatch
+export const DECADENCE_PHASE_AP = 600; // Late mid-game threshold (Type II near Type III)
+export const DECADENCE_FALL_AT = 65;
+export const DECADENCE_RECOVER_AT = 35;
+export const DECADENCE_TRUST_MIN = 60;
+export const DECADENCE_PERMANENT_AT = 92;
 
 export const DOCTRINES = {
   vigil: {
@@ -160,6 +165,7 @@ export const TIPS = [
   'Open Build to farm raw resources and run Metallurgy & Industrial Plants: turning raw ore and alloys into Cryo-Superconductors, Phase Cores, AM Drives and Meta-Alloys multiplies their market value.',
   'To climb a Type you need Ascension Points, two finished projects and the resources for the ascension rite. Check Comms for market briefs and hints about coming dispatches.',
   'Rival nations will start raiding after turn 15. Build a Naval Yard for a fleet, and keep Helium-3 in stock: ships burn it as fuel every turn.',
+  'As you approach Type III (600+ AP), Civic Trust and Decadence emerge. Short-term indulgence, corruption, and weak governance breed Decadence—reform before it turns permanent.',
 ];
 
 /* ---------- projects ---------- */
@@ -256,6 +262,7 @@ export const HINT_PHRASES = {
   Security: 'border patrols report strange movements', Colonization: 'the frontier is stirring', Society: 'the streets are talking',
   Diplomacy: 'envoys are crossing the Lattice in a hurry', Lattice: 'the gate architects want an audience',
   Metallurgy: 'the smelting syndicates and foundry masters are clashing', Industry: 'orbital factories are running hot',
+  Decadence: 'civic faith is fraying behind gilded walls',
 };
 export const RIVAL_NEWS = [
   '{r} signed a grain-for-fuel pact with two frontier worlds.',

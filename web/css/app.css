@@ -186,4 +186,20 @@ input[type=range]{min-height:28px;padding:0;accent-color:var(--ember)}
 .plant-ctrl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
 .plant-ctrl button{min-height:36px;padding:0 12px;font-size:14px}
 .qty button.step{min-width:40px;padding:0 8px;font-size:14px}
+@media(max-width:620px){
+  #hud{padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
+  .res-strip{gap:4px 10px;margin-top:6px;font-size:12px}
+  .meters{gap:4px 8px;margin-top:6px}
+  .apbar{margin-top:6px}
+  .qty{flex-wrap:wrap}
+  .qty input{width:76px}
+}
+
+/* ---------- decadence & civic trust ---------- */
+.dec-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:6px;font:500 13px var(--hd)}
+.dec-bar .c{color:#ffd27a}
+.tag.dec-tag,.tag.dec-strained{background:#2a1d0c;color:#ffd27a}
+.tag.dec-vigorous,.tag.dec-recovered{background:#122a20;color:var(--good)}
+.tag.dec-decadent,.tag.dec-permanent{background:#3a1418;color:var(--bad);border:1px solid #ff6b6b55}
+
 

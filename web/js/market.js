@@ -70,11 +70,12 @@ export function shock(m, id, pct, text) {
 export function quote(m, id, qty, fee) {
   ensureMarket(m);
   const liq = CN[id]?.liq || LIQUIDITY;
-  const p0 = m.p[id], p1 = p0 * (1 + 0.5 * qty / liq);
-  const avg = (p0 + Math.max(p1, 1)) / 2;
+  const p0 = m.p[id];
+  const p1 = Math.max(1, p0 * (qty >= 0 ? 1 + 0.5 * qty / liq : Math.exp(0.5 * qty / liq)));
+  const avg = (p0 + p1) / 2;
   const gross = avg * Math.abs(qty);
   const cost = qty > 0 ? gross * (1 + fee) : -gross * (1 - fee); // + spends Lumen, - receives
-  return { avg: round(avg), after: round(Math.max(p1, 1)), cost: round(cost), fee: round(gross * fee) };
+  return { avg: round(avg), after: round(p1), cost: round(cost), fee: round(gross * fee) };
 }
 
 export function trade(m, id, qty, fee) {

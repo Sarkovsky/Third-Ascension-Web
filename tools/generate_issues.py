@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from arch import ARCH
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TARGET = 2100
+TARGET = 2250
 combos = sum(len(a[5]) for a in ARCH)
 V = math.ceil(TARGET / combos)
 TIERS = {1: "Type I - Planetary", 2: "Type II - Stellar", 3: "Type III - Galactic"}
@@ -88,7 +88,10 @@ for a, t, v, n in plan:
     issue_rows.append([iid, key, cat, TIERS[t], sid, title.format(**S), rq, S["where"], ptxt,
                        comp[0] if comp else "", STAT[comp[1]] if comp else "", comp[2] if comp else 0, len(opts)])
     jo = []
-    for i, (ot, oc, vec, pct, fol) in enumerate(opts):
+    for i, opt in enumerate(opts):
+        ot, oc, vec, pct, fol = opt[:5]
+        dec = opt[5] if len(opt) > 5 else None
+        fate = opt[6] if len(opt) > 6 else None
         vec2 = [sc(x, AM[t] if j == 6 else EM[t]) for j, x in enumerate(vec)]
         if comp: vec2[comp[1]] += comp[2]
         pct2 = sc(pct, EM[t])
@@ -98,6 +101,8 @@ for a, t, v, n in plan:
         o = {"x": ot.format(**S), "q": oc.format(**S), "d": vec2}
         if pct2: o["c"] = S["comm"]; o["p"] = pct2
         if fid: o["f"] = fid
+        if dec is not None: o["dec"] = list(dec)
+        if fate: o["fate"] = fate
         jo.append(o)
     issues.append({"id": iid, "k": key, "c": cat, "t": t, "s": sid, "ti": title.format(**S),
                    "rq": rq, "p": ptxt, "o": jo})
