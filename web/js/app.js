@@ -1,4 +1,4 @@
-import { STATS, DOCTRINES, COMMODITIES, RAW_COMMODITIES, PRODUCTS, TIERS, ASCENSION_AT, DISPATCH_MAX, DISPATCH_RECHARGE_MS, LORE, HOMEWORLDS, FOUNDING, TIPS, PROJECTS, PROJECTS_PER_TIER, SHIPS, MISSIONS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, siteSlots, PLANTS, PLANT_MAX_LVL, FUEL_PER_SHIPS } from './content.js';
+import { STATS, DOCTRINES, COMMODITIES, RAW_COMMODITIES, PRODUCTS, TIERS, ASCENSION_AT, dispatchMax, DISPATCH_MIN_MS, DISPATCH_MAX_MS, LORE, HOMEWORLDS, FOUNDING, TIPS, PROJECTS, PROJECTS_PER_TIER, SHIPS, MISSIONS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, siteSlots, PLANTS, PLANT_MAX_LVL, FUEL_PER_SHIPS } from './content.js';
 import * as M from './comms.js';
 import { quote, trade } from './market.js';
 import { TYPES, count, fleetLine } from './combat.js';
@@ -17,7 +17,7 @@ const fmtDur = ms => {
   const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s` : `${m}m ${String(sec).padStart(2, '0')}s`;
 };
-// hint mode: advisors (default) | exact | off; beta bypass: false (30m cooldown) | true (unlimited)
+// hint mode: advisors (default) | exact | off; beta bypass: false (30m–1h 30m cooldown) | true (unlimited)
 const pref = {
   get hints() { try { return localStorage.getItem('ta.hints2') || 'advisors'; } catch { return 'advisors'; } },
   set hints(v) { try { localStorage.setItem('ta.hints2', v); } catch { /* ignore */ } },
@@ -153,7 +153,8 @@ function hud() {
   const decBar = E.inDecadencePhase(n)
     ? `<div class="dec-bar"><span>Civic Trust <b class="${n.civicTrust >= 60 ? 'up' : n.civicTrust < 40 ? 'dn' : ''}">${Math.round(n.civicTrust)}</b></span><span>Decadence <b class="${n.decadence >= 65 ? 'dn' : n.decadence >= 35 ? 'c' : 'up'}">${Math.round(n.decadence)}</b></span><span class="tag dec-${n.decState}">${esc(decMeta.label)}</span>${n.decState === 'decadent' ? '<span class="small dn">−20% Lm · −35% AP · −15% Combat · +25% Mfg fee</span>' : n.decState === 'permanent' ? '<span class="small dn">Third Ascension sealed</span>' : ''}</div>`
     : '';
-  const dBadge = pref.bypass ? '∞ (Beta bypass)' : `${n.dispatches}/${DISPATCH_MAX} dispatches`;
+  const cap = dispatchMax(n.tier);
+  const dBadge = pref.bypass ? '∞ (Beta bypass)' : `${n.dispatches}/${cap} dispatches`;
   return `<div class="hud"><div class="top"><div><span class="nm">${esc(n.name)}</span> <span class="pill" style="color:${d.color}">${d.name}</span> <span class="tag beta">BETA</span></div>
   <div class="row" style="gap:14px"><span class="small mute">${TIERS[n.tier - 1].name} · ${TIERS[n.tier - 1].sub} · turn ${n.turn} · ${dBadge}</span></div></div>
   ${resStrip(n)}${decBar}
@@ -205,8 +206,9 @@ const chips = d => Object.entries(d).filter(([, v]) => v).map(([k, v]) => `<span
 function arrows(d) { return Object.entries(d).filter(([k, v]) => v && k !== 'ap').sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([k, v]) => `<span class="chip ${v > 0 ? 'up' : 'dn'}">${v > 0 ? '▲' : '▼'} ${LBL[k]}</span>`).join(''); }
 
 function vRecess(n, warn) {
-  const left = E.nextDispatchIn(n);
-  const cdLbl = DISPATCH_RECHARGE_MS >= 3600000 ? `${Math.round(DISPATCH_RECHARGE_MS / 3600000)}h` : `${Math.round(DISPATCH_RECHARGE_MS / 60000)}m`;
+  const left = E.nextDispatchIn(n), cap = dispatchMax(n.tier);
+  const fmtBound = ms => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`; };
+  const cdLbl = `${fmtBound(DISPATCH_MIN_MS)}–${fmtBound(DISPATCH_MAX_MS)}`;
   const out = E.output(n), eff = Math.round(E.efficiency(n) * 100), slots = siteSlots(n.tier);
   const b = n.projects.building, bName = b ? E.projectById(b.id).name : '';
   const plantList = Object.values(PLANTS);
@@ -225,10 +227,10 @@ function vRecess(n, warn) {
   <section class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:6px">
       <p class="kicker">Council in Recess</p>
-      <span class="tag">0/${DISPATCH_MAX} dispatches ready · 1 every ${cdLbl}</span>
+      <span class="tag">0/${cap} dispatches ready · every ${cdLbl}</span>
     </div>
     <h2>Next dispatch arrives in <span class="num" id="cd-timer">${fmtDur(left)}</span></h2>
-    <p class="mute">Up to ${DISPATCH_MAX} dispatches store up while you're away. Between dispatches, read the Lattice charts, refine raw materials into high-value industrial products, and plan projects or fleet missions.</p>
+    <p class="mute">Dispatches arrive on an unpredictable cadence every 30 minutes to 1h 30m (up to ${cap} stored at ${TIERS[n.tier - 1].name}; 5 in Type I, 10 in Type II, 15 in Type III). Between dispatches, read the Lattice charts, refine raw materials into high-value industrial products, and plan projects or fleet missions.</p>
     <div class="row" style="margin-top:12px">
       <button class="pri" data-tab="market">Open Market &amp; Charts</button>
       <button data-tab="build">Metallurgy &amp; Projects</button>
@@ -614,13 +616,13 @@ function vNation() {
   <section class="card"><h2>Settings</h2>${account()}
   <p style="margin:14px 0 6px"><b>Dispatch hints</b></p><div class="row">${[['advisors', 'Advisors'], ['exact', 'Exact numbers'], ['off', 'None']].map(([k, l]) => `<button data-hints="${k}" class="${pref.hints === k ? 'pri' : ''}">${l}</button>`).join('')}</div>
   <p class="small mute">Advisors show direction only and who backs each option. Exact numbers make choices easier and less interesting.</p>
-  <p style="margin:14px 0 6px"><b>Beta dispatch cooldown</b> <span class="tag beta">BETA</span></p><div class="row"><button data-bypass="0" class="${!pref.bypass ? 'pri' : ''}">30m cooldown (Normal)</button><button data-bypass="1" class="${pref.bypass ? 'pri' : ''}">Bypass (Beta testing)</button></div>
-  <p class="small mute">Normally you store up to ${DISPATCH_MAX} dispatches (1 every 30 minutes). Enable Bypass while beta testing to play dispatches without waiting.</p>
+  <p style="margin:14px 0 6px"><b>Beta dispatch cooldown</b> <span class="tag beta">BETA</span></p><div class="row"><button data-bypass="0" class="${!pref.bypass ? 'pri' : ''}">30m–1h 30m cooldown (Normal)</button><button data-bypass="1" class="${pref.bypass ? 'pri' : ''}">Bypass (Beta testing)</button></div>
+  <p class="small mute">Normally you store up to ${dispatchMax(n.tier)} dispatches at ${TIERS[n.tier - 1].name} (5 in Type I, 10 in Type II, 15 in Type III; 1 every 30 minutes to 1h 30m). Enable Bypass while beta testing to play dispatches without waiting.</p>
   <div class="row" style="margin-top:12px"><button class="ghost" data-a="codex">Codex</button><a class="btn-ghost" href="guide.html">Field Manual</a><button class="ghost" data-a="title">Title screen</button><button data-a="reset" class="${S.confirmReset ? 'pri' : ''}">${S.confirmReset ? 'Tap again to abandon this civilization' : 'Start a new civilization'}</button></div></section></div>`;
 }
 function vHow() {
   return `<section class="card"><h2>How to play</h2>
-  <p>Each turn a dispatch arrives (1 every 30 minutes, up to ${DISPATCH_MAX} stored) with three or four options. Your choice changes six stats and your Ascension Points, can move a commodity's price, and may trigger a follow-up. Stats near 0 or 100 resist change, and Stability settles toward a level set by your Economy and how balanced your freedoms are.</p>
+  <p>Each turn a dispatch arrives (every 30 minutes to 1h 30m, storing up to 5 dispatches in Type I, 10 in Type II, and 15 in Type III) with three or four options. Your choice changes six stats and your Ascension Points, can move a commodity's price, and may trigger a follow-up. Stats near 0 or 100 resist change, and Stability settles toward a level set by your Economy and how balanced your freedoms are.</p>
   <p>Lumen Income fills your treasury, Extractors harvest raw commodities, and Metallurgy &amp; Industrial Plants refine raw materials into high-value manufactured products (Cryo-Superconductors, Phase-Locked Cores, Antimatter Drives, and Astral Meta-Alloys) to sell on the Lattice market or fuel advanced works. To climb to the next Type you need Ascension Points, two working projects from your current stage, and the Ascension Rite. The Third Ascension needs ${fmt(ASCENSION_AT)} AP and two Type III projects.</p>
   <p>Rivals start raiding after turn ${PROTECT_TURNS}. Build a Naval Yard to raise Raiders, Lancers and Dreadnoughts: Raiders beat Dreadnoughts, Lancers beat Raiders, Dreadnoughts beat Lancers. Raid rivals for Lumen, blockade them to stop their raids and lift their commodity's price, or besiege them for a share of their production.</p></section>`;
 }
@@ -646,7 +648,7 @@ document.addEventListener('click', async e => {
   }
   if (ds.trade) return doTrade(ds.trade);
   if (ds.hints) { pref.hints = ds.hints; render(); return; }
-  if (ds.bypass !== undefined) { pref.bypass = ds.bypass === '1'; render(); toast(pref.bypass ? 'Beta dispatch bypass enabled.' : '30m dispatch cooldown enabled.'); return; }
+  if (ds.bypass !== undefined) { pref.bypass = ds.bypass === '1'; render(); toast(pref.bypass ? 'Beta dispatch bypass enabled.' : 'Variable 30m–1h 30m dispatch cooldown enabled.'); return; }
   const act = async (err, ok) => { if (err) toast(err); else { await persist(); if (ok) toast(ok); } render(); };
   if (ds.fund) return act(E.fundAP(n, +ds.fund), `+${ds.fund} Ascension Points`);
   if (ds.build) return act(E.build(n, ds.build), 'Construction begins');
@@ -715,8 +717,9 @@ setInterval(() => {
   if (S.view !== 'game' || S.tab !== 'council' || !S.nation || pref.bypass || S.nation.showLast) return;
   const el = $('cd-timer');
   if (!el) return;
+  const prev = S.nation.dispatches;
   const left = E.nextDispatchIn(S.nation);
-  if (left <= 0 && S.nation.dispatches > 0) render();
+  if (S.nation.dispatches !== prev || (left <= 0 && S.nation.dispatches > 0)) render();
   else el.textContent = fmtDur(left);
 }, 1000);
 const ro = new ResizeObserver(() => { if (S.view === 'game' && S.tab === 'market') drawChart(); });

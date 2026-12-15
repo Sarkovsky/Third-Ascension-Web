@@ -1,6 +1,6 @@
 // Nation rules: dispatches, perks, linked stats, production, projects, tiers, doctrine drift,
 // fleets and rival nations.
-import { DOCTRINES, DELTA_KEYS, TIERS, ASCENSION_AT, DISPATCH_MAX, DISPATCH_RECHARGE_MS,
+import { DOCTRINES, DELTA_KEYS, TIERS, ASCENSION_AT, dispatchMax, DISPATCH_MIN_MS, DISPATCH_MAX_MS,
   DECADENCE_PHASE_AP, DECADENCE_FALL_AT, DECADENCE_RECOVER_AT, DECADENCE_TRUST_MIN, DECADENCE_PERMANENT_AT,
   COMMODITIES, RAW_COMMODITIES, COMM_BY_NAME, HOMEWORLDS, FOUNDING,
   PROJECTS, PROJECTS_PER_TIER, SHIPS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, EXTRACTOR_GROWTH, HOME_BONUS, siteSlots,
@@ -69,7 +69,12 @@ export function migrate(n, data, r = Math.random) {
     n.plants[id].frac ??= 0;
   }
   n.mail ??= []; n.mailSeq ??= 0; n.fuelStarved ??= false;
-  n.dispatches ??= DISPATCH_MAX; n.dispatchAt ??= Date.now();
+  const cap = dispatchMax(n.tier);
+  n.dispatches ??= cap; n.dispatchAt ??= Date.now();
+  if (n.dispatches >= cap) { n.dispatches = cap; n.dispatchDur = null; }
+  else if (typeof n.dispatchDur !== 'number' || n.dispatchDur < DISPATCH_MIN_MS || n.dispatchDur > DISPATCH_MAX_MS) {
+    n.dispatchDur = rollDispatchMs(r);
+  }
   n.civicTrust ??= 65; n.decadence ??= 0; n.decState ??= 'vigorous'; n.decTurns ??= 0; n.decSeenPhase ??= false;
   n.v = 3;
   return n;
@@ -104,10 +109,19 @@ export function tierReady(n) {
 }
 const riteLine = r => Object.entries(r).map(([k, v]) => `${v} ${COMMODITIES.find(c => c.id === k).short}`).join(', ');
 function payRite(n) { const r = riteFor(n); for (const [k, v] of Object.entries(r)) n.hold[k].q -= v; return riteLine(r); }
-function climb(n, events) {
+function climb(n, events, r = Math.random) {
   for (;;) {
     const t = tierReady(n);
-    if (n.tier < 3 && t.ap && t.proj && t.res) { const paid = payRite(n); n.tier++; events.push(`${TIERS[n.tier - 1].name} reached: ${TIERS[n.tier - 1].sub}. The ascension rite consumed ${paid}. Larger dispatches and projects open up.`); continue; }
+    if (n.tier < 3 && t.ap && t.proj && t.res) {
+      const paid = payRite(n);
+      n.tier++;
+      if (n.dispatchDur == null && n.dispatches < dispatchMax(n.tier)) {
+        n.dispatchAt = Date.now();
+        n.dispatchDur = rollDispatchMs(r);
+      }
+      events.push(`${TIERS[n.tier - 1].name} reached: ${TIERS[n.tier - 1].sub}. The ascension rite consumed ${paid}. Larger dispatches and projects open up.`);
+      continue;
+    }
     if (n.tier === 3 && !n.ascended && t.ap && t.proj && t.res && !t.blocked) { const paid = payRite(n); n.ascended = true; events.push(`The Third Ascension is complete, fuelled by ${paid}. Your civilization commands a galaxy.`); }
     return;
   }
@@ -257,35 +271,60 @@ export function shortfall(n, c) {
 }
 export const emergency = (n, issue) => issue.o.every(o => shortfall(n, optionCost(n, issue, o)).length);
 
-export function syncDispatches(n, now = Date.now()) {
-  n.dispatches ??= DISPATCH_MAX;
+export const rollDispatchMs = (r = Math.random) =>
+  Math.min(DISPATCH_MAX_MS, DISPATCH_MIN_MS + Math.floor(r() * (DISPATCH_MAX_MS - DISPATCH_MIN_MS + 1)));
+
+export const dispatchCap = n => dispatchMax(n?.tier);
+
+export function syncDispatches(n, now = Date.now(), r = Math.random) {
+  const cap = dispatchMax(n.tier);
+  n.dispatches ??= cap;
   n.dispatchAt ??= now;
-  if (n.dispatches >= DISPATCH_MAX) { n.dispatchAt = now; return 0; }
-  const gained = Math.floor((now - n.dispatchAt) / DISPATCH_RECHARGE_MS);
-  if (gained > 0) {
-    n.dispatches = Math.min(DISPATCH_MAX, n.dispatches + gained);
-    n.dispatchAt = n.dispatches >= DISPATCH_MAX ? now : n.dispatchAt + gained * DISPATCH_RECHARGE_MS;
+  if (n.dispatches >= cap) {
+    n.dispatches = cap;
+    n.dispatchAt = now;
+    n.dispatchDur = null;
+    return 0;
+  }
+  if (typeof n.dispatchDur !== 'number' || n.dispatchDur < DISPATCH_MIN_MS || n.dispatchDur > DISPATCH_MAX_MS) {
+    n.dispatchDur = rollDispatchMs(r);
+  }
+  let gained = 0;
+  while (n.dispatches < cap && now - n.dispatchAt >= n.dispatchDur) {
+    n.dispatchAt += n.dispatchDur;
+    n.dispatches++;
+    gained++;
+    n.dispatchDur = n.dispatches < cap ? rollDispatchMs(r) : null;
+  }
+  if (n.dispatches >= cap) {
+    n.dispatches = cap;
+    n.dispatchAt = now;
+    n.dispatchDur = null;
   }
   return gained;
 }
-export function nextDispatchIn(n, now = Date.now()) {
-  syncDispatches(n, now);
-  if (n.dispatches >= DISPATCH_MAX) return 0;
-  return Math.max(0, n.dispatchAt + DISPATCH_RECHARGE_MS - now);
+export function nextDispatchIn(n, now = Date.now(), r = Math.random) {
+  syncDispatches(n, now, r);
+  if (n.dispatches >= dispatchMax(n.tier)) return 0;
+  return Math.max(0, n.dispatchAt + n.dispatchDur - now);
 }
 
 /* ---------- a decision ---------- */
 // Returns a report. The caller applies report.shocks to the market.
 export function decide(n, data, optIdx, r = Math.random, bypass = false) {
   const now = Date.now();
-  syncDispatches(n, now);
+  syncDispatches(n, now, r);
   if (!bypass && n.dispatches <= 0) throw new Error('No dispatches ready yet. Check the Market or Build tabs, or toggle Beta bypass.');
   const issue = data.byId.get(n.issue.id), o = issue.o[optIdx];
   const { d, bonusLumen } = effectiveDeltas(n, issue, o);
   const cost = optionCost(n, issue, o), miss = shortfall(n, cost), decree = miss.length > 0;
   if (decree && !emergency(n, issue)) throw new Error(`You can't afford that: you need ${miss.join(', ')} more.`);
   if (!bypass) {
-    if (n.dispatches >= DISPATCH_MAX) n.dispatchAt = now;
+    const cap = dispatchMax(n.tier);
+    if (n.dispatches >= cap) {
+      n.dispatchAt = now;
+      n.dispatchDur = rollDispatchMs(r);
+    }
     n.dispatches = Math.max(0, n.dispatches - 1);
   }
   n.treasury = r1(decree ? Math.max(0, n.treasury + cost.lm) : n.treasury + cost.lm);
@@ -412,7 +451,7 @@ function endTurn(n, rep, r, data) {
   // war
   rivalsTurn(n, rep, r);
   resolveArrivals(n, rep, r);
-  climb(n, rep.events);
+  climb(n, rep.events, r);
   for (const e of rep.events) log(n, e, 'event');
 }
 

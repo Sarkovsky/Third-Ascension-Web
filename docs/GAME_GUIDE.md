@@ -12,7 +12,7 @@
 2. **Choose Your Doctrine:** Select one of four founding doctrines on the two-axis grid (**Hub / Web** and **Stewardship / Expansion**) and name your civilization.
 3. **Choose Your Homeworld & Founding Answers:** Pick a starting world (each grants a small stat bonus and produces one raw commodity every turn) and answer three founding questions that shape your opening stats.
 4. **Answer Your First Dispatch:** You open on the **Council** tab. Read the situation, inspect your options and resource costs, and pick a response. Each choice advances the turn, updates your nation and the market, and triggers your **Comms** wire.
-5. **Manage Between Turns:** One new dispatch arrives every **30 minutes** (up to **4** stored; a **Beta bypass** toggle is available in **Nation → Settings** if you want to play continuously). Between dispatches, use the other tabs:
+5. **Manage Between Turns:** One new dispatch arrives every **30 minutes to 1h 30m** (stored cap scales by Type: **5** in Type I, **10** in Type II, **15** in Type III; a **Beta bypass** toggle is available in **Nation → Settings** if you want to play continuously). Between dispatches, use the other tabs:
    - **Comms:** Read market calls, intelligence whispers, rival activity, and treasury summaries.
    - **Market:** Trade raw commodities and refined products on the Lattice exchange.
    - **Build:** Construct Extractors, Metallurgy & Industrial Plants, and multi-turn Projects.
@@ -109,7 +109,7 @@ Metallurgy & Industrial Plants (**Build → Metallurgy & Industrial Plants**) co
 
 ## 6. Dispatches & Advisors
 
-- **Cadence:** Dispatches replenish at **1 every 30 minutes**, storing up to **4**. A **Beta bypass** option in **Nation → Settings** removes the timer for continuous playtesting.
+- **Cadence:** Dispatches replenish on a variable interval of **30 minutes to 1h 30m**, storing up to **5** in Type I, **10** in Type II, and **15** in Type III. A **Beta bypass** option in **Nation → Settings** removes the timer for continuous playtesting.
 - **Options & Costs:** Each dispatch presents 3–4 policy responses. Every option lists its upfront Lumen and/or commodity cost (or payout). Options you cannot pay for are locked.
 - **Emergency Decrees:** If you cannot afford *any* response on the current dispatch, choosing one forces it through as an **Emergency Decree**, spending whatever you hold at a cost to Stability and Political Freedom.
 - **Follow-ups:** Certain decisions queue follow-up dispatches turns later (marked with the **Follow-up** tag when they arrive).

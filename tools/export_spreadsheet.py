@@ -255,7 +255,7 @@ def main():
         ["Total Dispatches", len(iss_rows), "Seeded database across Type I, Type II, and Type III"],
         ["Total Option Rows", len(opt_rows), "3 to 4 policy options per dispatch"],
         ["Scenario Families", len(fam_counts), "Distinct narrative & mechanical templates"],
-        ["Dispatch Recharge (ms)", C["DISPATCH_RECHARGE_MS"], f"{C['DISPATCH_RECHARGE_MS'] // 60000} minutes per dispatch (max {C['DISPATCH_MAX']})"],
+        ["Dispatch Recharge Range (ms)", f"{C['DISPATCH_MIN_MS']} – {C['DISPATCH_MAX_MS']}", f"{C['DISPATCH_MIN_MS'] // 60000}–{C['DISPATCH_MAX_MS'] // 60000} minutes per dispatch (cap 5 / 10 / 15 by Type)"],
         ["Decadence Phase AP", C["DECADENCE_PHASE_AP"], "Late mid-game activation threshold (Type II 600+ AP or Type III)"],
         ["Decadence Fall / Recover / Permanent", f"{C['DECADENCE_FALL_AT']} / {C['DECADENCE_RECOVER_AT']} / {C['DECADENCE_PERMANENT_AT']}", f"Min Civic Trust for standard recovery: {C['DECADENCE_TRUST_MIN']}"],
         ["", "", ""],
@@ -353,7 +353,7 @@ def main():
         param_rows.append(["Homeworld", hk, hv["name"], f"Produces {hv['prod']}", "+50% homeworld bonus", json.dumps(hv["bonus"]), hv["story"]])
     for t in C["TIERS"]:
         rite = C["RITES"].get(str(t["n"] + 1 if t["n"] < 3 else 4), {})
-        param_rows.append(["Energy Tier", f"T{t['n']}", t["name"], t["sub"], f"{t['at']} AP", f"Next Rite: {json.dumps(rite)}", f"Slots: {2 + 2 * t['n']}"])
+        param_rows.append(["Energy Tier", f"T{t['n']}", t["name"], t["sub"], f"{t['at']} AP", f"Next Rite: {json.dumps(rite)}", f"Slots: {2 + 2 * t['n']} | Dispatch Cap: {5 * t['n']}"])
     param_rows.append(["Energy Tier", "Ascension", "Third Ascension", "Galaxy", f"{C['ASCENSION_AT']} AP", f"Rite: {json.dumps(C['RITES']['4'])}", "Requires 2 Type III projects"])
     for c in C["COMMODITIES"]:
         param_rows.append(["Commodity", c["id"], c["name"], c["cat"].title(), f"Base {c['base']} Lm", f"Vol {c['vol']} | Liquidity {c['liq']}", f"Short: {c['short']}"])

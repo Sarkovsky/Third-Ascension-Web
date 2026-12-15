@@ -17,8 +17,11 @@ export const TIERS = [
   { n: 3, name: 'Type III', sub: 'Galactic', at: 1200 },
 ];
 export const ASCENSION_AT = 3000; // Third Ascension: full command of a galaxy
-export const DISPATCH_MAX = 4;
-export const DISPATCH_RECHARGE_MS = 30 * 60 * 1000; // 30 minutes per dispatch
+export const DISPATCH_MAX = 5;
+export const dispatchMax = tier => 5 * Math.max(1, Math.min(3, tier || 1)); // Type I: 5, Type II: 10, Type III: 15
+export const DISPATCH_MIN_MS = 30 * 60 * 1000; // 30 minutes minimum per dispatch
+export const DISPATCH_MAX_MS = 90 * 60 * 1000; // 1 hour 30 minutes maximum per dispatch
+export const DISPATCH_RECHARGE_MS = DISPATCH_MIN_MS;
 export const DECADENCE_PHASE_AP = 600; // Late mid-game threshold (Type II near Type III)
 export const DECADENCE_FALL_AT = 65;
 export const DECADENCE_RECOVER_AT = 35;
