@@ -1,0 +1,148 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidNation(data) {
+      return data.keys().hasAll(['json', 'name', 'ap', 'tier', 'doctrine', 'updatedAt'])
+        && data.keys().hasOnly(['json', 'name', 'ap', 'tier', 'doctrine', 'updatedAt'])
+        && data.json is string
+        && data.json.size() >= 2
+        && data.json.size() < 300000
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 40
+        && data.ap is number
+        && data.ap >= 0
+        && data.tier is int
+        && data.tier >= 1
+        && data.tier <= 3
+        && data.doctrine is string
+        && data.doctrine in ['vigil', 'forge', 'commons', 'wayfare', 'concord']
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isCommodityMap(m, positiveOnly) {
+      return m is map
+        && m.keys().hasAll(['he3', 'dmo', 'alloy', 'anti', 'cryo', 'core', 'drive', 'frame'])
+        && m.keys().hasOnly(['he3', 'dmo', 'alloy', 'anti', 'cryo', 'core', 'drive', 'frame'])
+        && m.he3 is number && (!positiveOnly || m.he3 > 0)
+        && m.dmo is number && (!positiveOnly || m.dmo > 0)
+        && m.alloy is number && (!positiveOnly || m.alloy > 0)
+        && m.anti is number && (!positiveOnly || m.anti > 0)
+        && m.cryo is number && (!positiveOnly || m.cryo > 0)
+        && m.core is number && (!positiveOnly || m.core > 0)
+        && m.drive is number && (!positiveOnly || m.drive > 0)
+        && m.frame is number && (!positiveOnly || m.frame > 0);
+    }
+
+    function isValidHistoryList(arr) {
+      return arr is list
+        && arr.size() >= 1
+        && arr.size() <= 120
+        && arr[0] is number;
+    }
+
+    function isValidMarket(data) {
+      return data.keys().hasAll(['p', 'h', 'flow', 'ev', 'tick', 'lastTick'])
+        && data.keys().hasOnly(['p', 'h', 'flow', 'ev', 'tick', 'lastTick'])
+        && isCommodityMap(data.p, true)
+        && isCommodityMap(data.flow, false)
+        && data.h is map
+        && data.h.keys().hasAll(['he3', 'dmo', 'alloy', 'anti', 'cryo', 'core', 'drive', 'frame'])
+        && data.h.keys().hasOnly(['he3', 'dmo', 'alloy', 'anti', 'cryo', 'core', 'drive', 'frame'])
+        && isValidHistoryList(data.h.he3)
+        && isValidHistoryList(data.h.dmo)
+        && isValidHistoryList(data.h.alloy)
+        && isValidHistoryList(data.h.anti)
+        && isValidHistoryList(data.h.cryo)
+        && isValidHistoryList(data.h.core)
+        && isValidHistoryList(data.h.drive)
+        && isValidHistoryList(data.h.frame)
+        && data.ev is list
+        && data.ev.size() <= 12
+        && (data.ev.size() == 0 || (
+          data.ev[0] is map
+          && data.ev[0].keys().hasAll(['t', 'text'])
+          && data.ev[0].keys().hasOnly(['t', 'text'])
+          && data.ev[0].t is number
+          && data.ev[0].text is string
+          && data.ev[0].text.size() <= 500
+        ))
+        && data.tick is int
+        && data.tick >= 0
+        && data.lastTick is number
+        && data.lastTick >= 0;
+    }
+
+    // Each player's civilization save. Only its verified owner can read, write, or delete it.
+    match /nations/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isEmailVerified()
+        && isValidNation(incoming());
+      allow update: if isValidId(uid)
+        && isOwner(uid)
+        && isEmailVerified()
+        && isValidNation(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['json', 'name', 'ap', 'tier', 'doctrine', 'updatedAt']);
+      allow delete: if isValidId(uid) && isOwner(uid) && isEmailVerified();
+    }
+
+    // The shared global Lattice market. Any signed-in verified player can trade/tick on it.
+    match /market/{marketId} {
+      allow get: if isValidId(marketId) && marketId == 'global' && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(marketId)
+        && marketId == 'global'
+        && isSignedIn()
+        && isEmailVerified()
+        && isValidMarket(incoming());
+      allow update: if isValidId(marketId)
+        && marketId == 'global'
+        && isSignedIn()
+        && isEmailVerified()
+        && isValidMarket(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['p', 'h', 'flow', 'ev', 'tick', 'lastTick'])
+        && incoming().tick >= existing().tick
+        && incoming().lastTick >= existing().lastTick;
+      allow delete: if false;
+    }
+
+    // Connectivity probe used on startup by testConnection().
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+  }
+}

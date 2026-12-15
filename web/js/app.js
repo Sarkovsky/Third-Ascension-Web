@@ -1,0 +1,684 @@
+import { STATS, DOCTRINES, COMMODITIES, RAW_COMMODITIES, PRODUCTS, TIERS, ASCENSION_AT, DISPATCH_MAX, DISPATCH_RECHARGE_MS, LORE, HOMEWORLDS, FOUNDING, TIPS, PROJECTS, PROJECTS_PER_TIER, SHIPS, MISSIONS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, siteSlots, PLANTS, PLANT_MAX_LVL, FUEL_PER_SHIPS } from './content.js';
+import * as M from './comms.js';
+import { quote, trade } from './market.js';
+import { TYPES, count, fleetLine } from './combat.js';
+import * as E from './engine.js';
+import * as C from './cloud.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (x, d = 0) => Number(x).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const sign = x => (x > 0 ? '+' : '') + x;
+const CN = Object.fromEntries(COMMODITIES.map(c => [c.id, c]));
+
+const S = { data: null, nation: null, market: null, view: 'title', codexFrom: 'title', tab: 'council', comm: 'he3', qty: 10, pickDoc: 'vigil', world: 'gasmoon', answers: [0, 0, 0],
+  draftName: '', busy: false, confirmReset: false, target: null, mission: 'raid', send: { raider: 0, lancer: 0, dread: 0 } };
+const fmtDur = ms => {
+  const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return `${h}h ${String(m).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s`;
+};
+// hint mode: advisors (default) | exact | off; beta bypass: false (3h cooldown) | true (unlimited)
+const pref = {
+  get hints() { try { return localStorage.getItem('ta.hints2') || 'advisors'; } catch { return 'advisors'; } },
+  set hints(v) { try { localStorage.setItem('ta.hints2', v); } catch { /* ignore */ } },
+  get bypass() { try { return localStorage.getItem('ta.betaBypass') === '1'; } catch { return false; } },
+  set bypass(v) { try { localStorage.setItem('ta.betaBypass', v ? '1' : '0'); } catch { /* ignore */ } },
+};
+
+let toastT;
+function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2800); }
+async function persist() { try { await C.saveNation(S.nation); } catch (e) { console.error(e); toast('Saved on this device only. Cloud save failed.'); } }
+
+/* ---------- boot ---------- */
+async function loadData() {
+  const res = await fetch('data/issues.json');
+  if (!res.ok) throw new Error('Could not load issues');
+  const reader = res.body.getReader(); const parts = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; const b = $('boot'); if (b) b.textContent = `Loading the Lattice archive… ${(got / 1e6).toFixed(1)} MB`; }
+  const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+  return E.indexIssues(JSON.parse(new TextDecoder().decode(buf)));
+}
+const adopt = n => n ? E.migrate(n, S.data) : null;
+
+async function boot() {
+  try { S.data = await loadData(); } catch { $('boot').textContent = 'The archive failed to load. Check your connection and reload.'; return; }
+  S.mode = await C.init(async u => {
+    if (u) {
+      const n = await C.loadNation().catch(() => null), local = C.localNation();
+      if (n) S.nation = adopt(n); else if (local) { S.nation = adopt(local); await persist(); toast('Your guest civilization now saves to your account.'); }
+      C.watchMarket(m => { S.market = m; if (S.view === 'game' && S.tab === 'market') render(); });
+    }
+    S.market = await C.getMarket(); render();
+  });
+  S.nation = S.nation || adopt(await C.loadNation());
+  S.market = await C.getMarket();
+  render();
+}
+
+/* ---------- shell ---------- */
+function render() {
+  const v = S.view;
+  $('hud').innerHTML = v === 'game' ? hud() : '';
+  $('tabs').hidden = v !== 'game';
+  if (v === 'game') $('tabs').innerHTML = tabs();
+  $('view').innerHTML = { title: vTitle, lore: () => vLore('intro'), codex: () => vLore('codex'), doctrine: vDoctrine, founding: vFounding, game: vGame }[v]();
+  if (v === 'game' && S.tab === 'market') drawChart();
+}
+
+function account() {
+  if (!C.cloudAvailable()) return '<p class="small mute">Guest mode: your civilization saves on this device. Add Firebase to the project to enable Google sign-in and the shared market.</p>';
+  const u = C.currentUser();
+  return u ? `<p class="small mute">Signed in as ${esc(u.displayName || u.email)}. Your civilization and the shared Lattice market sync to the cloud.</p><button class="ghost" data-a="signout">Sign out</button>`
+    : `<p class="small mute">Sign in to save to the cloud and trade on the shared Lattice market.</p><button data-a="signin">Sign in with Google</button>`;
+}
+
+function vTitle() {
+  const n = S.nation;
+  return `<section class="title"><div class="row" style="gap:8px"><p class="kicker">The Long Dark Before the Dawn</p><span class="tag beta">BETA</span></div><h1>Third Ascension</h1>
+  <p>Lead a starving civilization up the ladder of energy, from one planet to a galaxy. Every decision moves your people, every decision moves the market, and your rivals are watching.</p>
+  <div class="row">${n ? `<button class="pri" data-a="continue">Continue ${esc(n.name)}</button>` : ''}
+  <button class="${n ? '' : 'pri'}" data-a="new">New civilization</button><button class="ghost" data-a="codex">Codex</button></div>
+  <div style="margin-top:22px">${account()}</div></section>`;
+}
+
+function vLore(mode) {
+  const nav = mode === 'intro'
+    ? '<div class="row" style="margin-top:16px"><button class="pri" data-a="todoctrine">Choose your doctrine</button><button class="ghost" data-a="title">Back to main menu</button></div>'
+    : `<div class="row">${S.codexFrom === 'game' && S.nation ? '<button class="pri" data-a="continue">Back to game</button><button class="ghost" data-a="title">Main menu</button>' : '<button class="pri" data-a="title">Back to main menu</button>'}</div>`;
+  return `<section class="lore card">${mode === 'intro' ? '<p class="kicker">Introduction</p>' : `<div class="row" style="justify-content:space-between;margin-bottom:10px"><p class="kicker">Codex</p>${nav}</div>`}<h2>The Long Dark Before the Dawn</h2>
+  ${LORE.map(([h, ps]) => `<h3>${esc(h)}</h3>${ps.map(p => `<p>${esc(p)}</p>`).join('')}`).join('')}
+  ${mode === 'intro' ? nav : ''}</section>${mode !== 'intro' ? `${vHow()}<div class="row" style="margin-top:12px">${nav}</div>` : ''}`;
+}
+
+function statBars(s) {
+  return STATS.map(x => `<div class="sbar"><span>${x.name}</span><div class="bar"><i style="width:${s[x.k]}%"></i></div><span>${Math.round(s[x.k])}</span></div>`).join('')
+    + `<div class="sbar"><span>Ascension Pts</span><div class="bar"><i style="width:${Math.min(100, s.ap / 30)}%;background:var(--ember)"></i></div><span>${Math.round(s.ap)}</span></div>`;
+}
+
+/* ---------- founding ---------- */
+function vDoctrine() {
+  const k = S.pickDoc, d = DOCTRINES[k];
+  const q = id => { const x = DOCTRINES[id]; return `<button data-doc="${id}" aria-pressed="${k === id}" style="color:${x.color}"><span class="small mute">${x.axis.join(' · ')}</span><b>${x.name}</b><span class="small" style="color:var(--ink)">${x.title}</span></button>`; };
+  return `<div class="grid2"><section class="card"><p class="kicker">Step 1 of 2 · After the Accord of Embers</p><h2>Choose your doctrine</h2>
+  <p class="mute small">Who steers the climb, one center or many hands? And do you conserve what is left, or burn it to grow?</p>
+  <div class="axislab"><span>Stewardship</span><span>Expansion</span></div>
+  <div class="quad">${q('vigil')}${q('forge')}${q('commons')}${q('wayfare')}</div>
+  <div class="axislab"><span>Hub above · Web below</span><span></span></div></section>
+  <section class="card" style="border-color:${d.color}55"><h2 style="color:${d.color}">${d.name}</h2><p class="kicker" style="color:var(--mute)">${d.title}</p><p>${esc(d.story)}</p>
+  ${statBars(d.start)}
+  <p style="margin-top:12px"><b class="up">${esc(d.perk[0])}:</b> ${esc(d.perk[1])}<br><b class="dn">${esc(d.weak[0])}:</b> ${esc(d.weak[1])}</p>
+  <p class="small">Starting stores: <b>${fmt(d.res.lm)} Lumen</b>, ${RAW_COMMODITIES.map(c => `${d.res[c.id]} ${c.short}`).join(', ')}.</p>
+  <form id="f1"><label for="nname" class="small mute">Name your civilization</label>
+  <input id="nname" maxlength="40" required value="${esc(S.draftName)}" placeholder="e.g. The Meridian Remnant">
+  <div class="row" style="margin-top:12px"><button class="pri" type="submit">Next: your homeworld</button><button type="button" class="ghost" data-a="title">Back</button></div></form></section></div>`;
+}
+
+function vFounding() {
+  const w = HOMEWORLDS[S.world];
+  return `<div class="grid2"><section class="card"><p class="kicker">Step 2 of 2 · ${esc(S.draftName)}</p><h2>Your homeworld</h2>
+  <p class="small mute">Your homeworld produces one commodity every turn. Sell it, build with it, or defend it from raiders.</p>
+  <div class="quad">${Object.entries(HOMEWORLDS).map(([k, x]) => `<button data-world="${k}" aria-pressed="${S.world === k}" style="color:${CN[x.prod].color}"><span class="small mute">Produces ${CN[x.prod].name}</span><b>${x.name}</b><span class="small" style="color:var(--ink)">${x.note}</span></button>`).join('')}</div>
+  <p style="margin-top:12px">${esc(w.story)}</p></section>
+  <section class="card"><h2>The founding questions</h2>
+  ${FOUNDING.map((f, i) => `<fieldset style="border:0;padding:0;margin:0 0 14px"><legend style="font-weight:600;margin-bottom:6px">${esc(f.q)}</legend>
+    ${f.o.map((o, j) => `<label class="row" style="gap:10px;margin:6px 0;align-items:flex-start;flex-wrap:nowrap"><input type="radio" name="fq${i}" value="${j}" ${S.answers[i] === j ? 'checked' : ''} style="width:22px;min-height:22px;margin-top:2px;flex:none"><span>${esc(o[0])}<span class="chips" style="margin-top:4px">${Object.entries(o[1]).map(([k, v]) => `<span class="chip ${v > 0 ? 'up' : 'dn'}">${sign(v)} ${LBL[k]}</span>`).join('')}</span></span></label>`).join('')}</fieldset>`).join('')}
+  <div class="row"><button class="pri" data-a="found">Found ${esc(S.draftName)}</button><button class="ghost" data-a="todoctrine">Back</button></div></section></div>`;
+}
+
+/* ---------- HUD + tabs ---------- */
+function hud() {
+  const n = S.nation, d = DOCTRINES[n.doctrine], ready = E.tierReady(n);
+  E.syncDispatches(n);
+  const prev = n.tier > 1 ? E.tierAt(n, n.tier) : 0, pct = Math.max(0, Math.min(100, (n.ap - prev) / (ready.need - prev) * 100));
+  const nextName = n.tier < 3 ? TIERS[n.tier].name : 'Third Ascension';
+  const alerts = [];
+  if (n.incoming.length) alerts.push(`${n.incoming.length} hostile fleet${n.incoming.length > 1 ? 's' : ''} inbound`);
+  if (E.blockaded(n)) alerts.push(`Blockaded for ${n.blockadeUntil - n.turn} turns`);
+  const dBadge = pref.bypass ? '∞ (Beta bypass)' : `${n.dispatches}/${DISPATCH_MAX} dispatches`;
+  return `<div class="hud"><div class="top"><div><span class="nm">${esc(n.name)}</span> <span class="pill" style="color:${d.color}">${d.name}</span> <span class="tag beta">BETA</span></div>
+  <div class="row" style="gap:14px"><span class="small mute">${TIERS[n.tier - 1].name} · ${TIERS[n.tier - 1].sub} · turn ${n.turn} · ${dBadge}</span></div></div>
+  ${resStrip(n)}
+  ${alerts.length ? `<div class="alert">${alerts.map(esc).join(' · ')}</div>` : ''}
+  <div class="meters">${STATS.map(x => `<div class="m"><b>${x.name}</b><span>${Math.round(n.stats[x.k])}</span><div class="bar"><i style="width:${n.stats[x.k]}%"></i></div></div>`).join('')}</div>
+  <div class="apbar"><div class="row small" style="justify-content:space-between"><span>Ascension Points <b class="num">${fmt(n.ap)}</b></span><span class="mute">${n.ascended ? 'Third Ascension complete' : `${nextName}: ${fmt(ready.need)} AP${ready.ap ? ' ✓' : ''} · ${PROJECTS_PER_TIER} projects${ready.proj ? ' ✓' : ''} · rite${ready.res ? ' ✓' : ''}`}</span></div><div class="bar"><i style="width:${n.ascended ? 100 : pct}%"></i></div></div></div>`;
+}
+const ICONS = {
+  council: '<path d="M4 20h16M6 20V9m12 11V9M3 9l9-5 9 5M10 20v-6h4v6"/>',
+  market: '<path d="M3 20h18M5 16l4-5 4 3 6-8"/>',
+  comms: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  build: '<path d="M4 20h16M7 20V10l5-5 5 5v10M10 20v-5h4v5"/>',
+  fleet: '<path d="M12 3l3 8-3 2-3-2zM6 14l6 7 6-7-6-1z"/>',
+  nation: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/>',
+};
+const TAB_ORDER = ['council', 'comms', 'market', 'build', 'fleet', 'nation'];
+function tabs() {
+  const n = S.nation, u = M.unread(n);
+  return TAB_ORDER.map(k => `<button data-tab="${k}" aria-current="${S.tab === k}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${k[0].toUpperCase() + k.slice(1)}</span>${k === 'comms' && u ? `<i class="dot">${u}</i>` : ''}${k === 'fleet' && n.incoming.length ? '<i class="dot">!</i>' : ''}</button>`).join('');
+}
+function vGame() { if (S.tab === 'projects') S.tab = 'build'; return { council: vCouncil, comms: vComms, market: vMarket, build: vBuild, fleet: vFleet, nation: vNation }[S.tab](); }
+
+/* ---------- council ---------- */
+const costChips = c => [c.lm ? `<span class="chip ${c.lm > 0 ? 'up' : 'dn'} res">${sign(fmt(c.lm))} Lm</span>` : '', ...COMMODITIES.filter(x => c[x.id]).map(x => `<span class="chip ${c[x.id] > 0 ? 'up' : 'dn'} res">${sign(c[x.id])} ${x.short}</span>`)].join('');
+function resStrip(n) {
+  const out = E.output(n);
+  const chip = c => `<span class="rs" title="${c.name}"><i style="background:${c.color}"></i><b>${fmt(n.hold[c.id].q)}</b> ${c.short}${out[c.id] ? ` <em>+${out[c.id]}</em>` : ''}</span>`;
+  return `<div class="res-strip"><span class="rs"><i style="background:#ffd27a"></i><b>${fmt(n.treasury)}</b> Lm <em>${sign(E.incomePerTurn(n))}</em></span>${RAW_COMMODITIES.map(chip).join('')}<span class="rs-sep" aria-hidden="true"></span>${PRODUCTS.map(chip).join('')}</div>`;
+}
+function sidePanel() {
+  const n = S.nation, mail = n.mail.slice(0, 3);
+  return `<section class="card side"><h3>Comms${M.unread(n) ? ` <span class="badge">${M.unread(n)}</span>` : ''}</h3>${mail.map(m => `<button class="mail ${m.read ? '' : 'new'}" data-mail="${m.id}"><span class="small mute">${esc(m.from)} · turn ${m.t}</span><b>${esc(m.subj)}</b></button>`).join('') || '<p class="small mute">No messages yet.</p>'}
+  <button class="ghost" data-tab="comms">Open inbox</button></section>
+  <section class="card side"><h3>Stores &amp; Products</h3>
+  <div class="mkt-sec" style="margin-top:6px">Raw Materials</div>
+  ${RAW_COMMODITIES.map(c => { const a = M.advice(S.market, c.id); return `<div class="row" style="justify-content:space-between"><span style="color:${c.color}">${c.short}</span><span>${fmt(n.hold[c.id].q)} held</span><span class="tag">${a.call}</span></div>`; }).join('')}
+  <div class="mkt-sec">Manufactured</div>
+  ${PRODUCTS.map(c => { const a = M.advice(S.market, c.id); return `<div class="row" style="justify-content:space-between"><span style="color:${c.color}">${c.short}</span><span>${fmt(n.hold[c.id].q)} held</span><span class="tag">${a.call}</span></div>`; }).join('')}
+  <p class="small mute" style="margin-top:8px">Calls come from the Exchange desk: buy below the long-run price, sell well above it.</p></section>`;
+}
+function vComms() {
+  const n = S.nation, open = S.openMail;
+  return `<section class="card"><h2>Comms</h2><p class="small mute">News, market briefs and intelligence. Nothing here needs an answer, but it often hints at what's coming.</p>
+  <div class="row" style="margin-bottom:8px"><button class="ghost" data-a="readall">Mark all read</button></div>
+  ${n.mail.map(m => `<article class="mailrow ${m.read ? '' : 'new'} ${m.tag}"><button class="mail" data-mail="${m.id}"><span class="small mute">${esc(m.from)} · turn ${m.t}</span><b>${esc(m.subj)}</b></button>${open === m.id ? `<div class="mailbody">${esc(m.body).replace(/\n/g, '<br>')}</div>` : ''}</article>`).join('') || '<p class="mute">Your inbox is empty.</p>'}</section>`;
+}
+const LBL = { econ: 'Economy', civil: 'Civil Freedom', polit: 'Political Freedom', energy: 'Energy', lumen: 'Lumen Income', stab: 'Stability', ap: 'Ascension' };
+const chips = d => Object.entries(d).filter(([, v]) => v).map(([k, v]) => `<span class="chip ${v > 0 ? 'up' : 'dn'}">${sign(Math.round(v * 10) / 10)} ${LBL[k]}</span>`).join('');
+function arrows(d) { return Object.entries(d).filter(([k, v]) => v && k !== 'ap').sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([k, v]) => `<span class="chip ${v > 0 ? 'up' : 'dn'}">${v > 0 ? '▲' : '▼'} ${LBL[k]}</span>`).join(''); }
+
+function vRecess(n, warn) {
+  const left = E.nextDispatchIn(n), hrs = Math.round(DISPATCH_RECHARGE_MS / 3600000);
+  const out = E.output(n), eff = Math.round(E.efficiency(n) * 100), slots = siteSlots(n.tier);
+  const b = n.projects.building, bName = b ? E.projectById(b.id).name : '';
+  const plantList = Object.values(PLANTS);
+  const activePlants = plantList.filter(p => (n.plants?.[p.id]?.lvl || 0) > 0).length;
+  const autoPlants = plantList.filter(p => n.plants?.[p.id]?.lvl > 0 && n.plants?.[p.id]?.auto).length;
+  const mktRow = c => {
+    const ch = change(c.id), a = M.advice(S.market, c.id);
+    return `<div class="row" style="justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)">
+      <span style="color:${c.color}"><b>${c.short}</b></span>
+      <span class="num">${fmt(S.market.p[c.id], 2)} <small class="${ch >= 0 ? 'up' : 'dn'}">${sign(ch.toFixed(1))}%</small></span>
+      <span class="tag">${a.call}</span>
+    </div>`;
+  };
+  const prodTxt = RAW_COMMODITIES.filter(c => out[c.id]).map(c => `+${out[c.id]} ${c.short}`).join(', ') || 'none';
+  const main = `${warn}
+  <section class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <p class="kicker">Council in Recess</p>
+      <span class="tag">0/${DISPATCH_MAX} dispatches ready · 1 every ${hrs}h</span>
+    </div>
+    <h2>Next dispatch arrives in <span class="num" id="cd-timer">${fmtDur(left)}</span></h2>
+    <p class="mute">Up to ${DISPATCH_MAX} dispatches store up while you're away. Between dispatches, read the Lattice charts, refine raw materials into high-value industrial products, and plan projects or fleet missions.</p>
+    <div class="row" style="margin-top:12px">
+      <button class="pri" data-tab="market">Open Market &amp; Charts</button>
+      <button data-tab="build">Metallurgy &amp; Projects</button>
+      <button class="ghost" data-bypass="1">Beta: bypass cooldown</button>
+    </div>
+  </section>
+  <div class="grid2">
+    <section class="card">
+      <h3>Market Pulse</h3>
+      <p class="small mute">Prices tick every 5 minutes. Compare raw input prices against manufactured goods before the next shock.</p>
+      <div class="mkt-sec" style="margin-top:6px">Raw Commodities</div>
+      ${RAW_COMMODITIES.map(mktRow).join('')}
+      <div class="mkt-sec">Manufactured Products</div>
+      ${PRODUCTS.map(mktRow).join('')}
+      <div class="row" style="margin-top:12px"><button data-tab="market">Trade &amp; Read Charts</button></div>
+    </section>
+    <section class="card">
+      <h3>Assets, Metallurgy &amp; Projects</h3>
+      <p class="small">Extractors: <b>${n.sites.length}/${slots}</b> sites at <b class="${eff < 100 ? 'dn' : 'up'}">${eff}%</b> efficiency (${prodTxt}/turn).</p>
+      <p class="small">Industrial Plants: <b>${activePlants}/${plantList.length}</b> built (${autoPlants} on auto-run each turn).</p>
+      <p class="small">${b ? `Under construction: <b>${esc(bName)}</b> (${b.left} turn${b.left > 1 ? 's' : ''} left).` : 'No project currently under construction.'}</p>
+      <p class="small mute">Fleet: ${count(n.fleet)} ship${count(n.fleet) === 1 ? '' : 's'} at home · ${M.unread(n)} unread comms.</p>
+      <div class="row" style="margin-top:12px"><button data-tab="build">Open Build &amp; Metallurgy</button><button class="ghost" data-tab="fleet">Fleet</button></div>
+    </section>
+  </div>`;
+  return `<div class="lay"><div>${main}</div><aside>${sidePanel()}</aside></div>`;
+}
+
+function vCouncil() {
+  const n = S.nation;
+  E.syncDispatches(n);
+  if (n.showLast && n.last) return vResult(n.last);
+  const warn = n.incoming.map(x => { const rv = n.rivals.find(r => r.id === x.rv); return `<div class="alert row" style="justify-content:space-between"><span>${esc(rv.name)}'s ${x.kind} fleet (${count(x.ships)} ships) arrives in ${x.arrive - n.turn} turn${x.arrive - n.turn > 1 ? 's' : ''}.</span><button class="ghost" data-tab="fleet">Prepare</button></div>`; }).join('');
+  if (!pref.bypass && n.dispatches <= 0) return vRecess(n, warn);
+  if (!n.issue) { n.issue = E.drawIssue(n, S.data, S.market); persist(); }
+  const i = S.data.byId.get(n.issue.id), mode = pref.hints, adv = mode === 'advisors' ? E.advise(n, i) : [];
+  const emerg = E.emergency(n, i);
+  const tip = n.turn < TIPS.length ? `<div class="card tip"><b>Tip ${n.turn + 1} of ${TIPS.length}.</b> ${esc(TIPS[n.turn])}</div>` : '';
+  const main = `${warn}${tip}<article class="card issue"><div class="meta"><span class="tag">${esc(i.c)}</span><span>${TIERS[i.t - 1].name}</span>${n.issue.follow ? '<span class="tag f">Follow-up</span>' : ''}<span>Dispatch ${n.turn + 1}</span></div>
+  <h2>${esc(i.ti)}</h2><p>${esc(i.p)}</p>
+  ${i.o.map((o, j) => { const { d, bonusLumen } = E.effectiveDeltas(n, i, o), pd = E.projected(n, d);
+    const who = adv.filter(a => a.pick === j).map(a => a.name);
+    const extra = (o.c ? `<span class="chip c">${o.c} ${o.p > 0 ? '▲' : '▼'}</span>` : '') + (bonusLumen ? `<span class="chip up">+${bonusLumen} Lumen</span>` : '');
+    const body = mode === 'exact' ? chips(pd) + (o.c ? `<span class="chip c">${o.c} ${sign(o.p)}%</span>` : '') + (bonusLumen ? `<span class="chip up">+${bonusLumen} Lumen</span>` : '')
+      : mode === 'advisors' ? arrows(pd) + extra + (who.length ? `<span class="chip adv">${who.join(' & ')} back${who.length > 1 ? '' : 's'} this</span>` : '') : '';
+    const cost = E.optionCost(n, i, o), miss = E.shortfall(n, cost), locked = miss.length && !emerg;
+    return `<button class="opt ${locked ? 'locked' : ''}" data-opt="${j}" ${locked ? 'disabled' : ''}><b>${'ABCD'[j]}</b>${esc(o.x)}<span class="chips">${costChips(cost)}${body}</span>${miss.length ? `<span class="need">${locked ? 'Needs' : 'Short of'} ${esc(miss.join(', '))}</span>` : ''}</button>`; }).join('')}
+  ${emerg ? '<div class="alert">You can\'t afford any response in full. Any choice becomes an emergency decree: it goes ahead with what you have, but costs Stability and Political Freedom.</div>' : ''}
+  </article>`;
+  return `<div class="lay"><div>${main}</div><aside>${sidePanel()}</aside></div>`;
+}
+
+function vResult(r) {
+  const n = S.nation;
+  const mfgTxt = r.mfg && Object.keys(r.mfg).length ? ` · refined ${Object.entries(r.mfg).map(([k, v]) => `+${v} ${CN[k].short}`).join(', ')}` : '';
+  return `<div class="lay"><div><article class="card result ${r.events.some(e => /Third Ascension/.test(e)) ? 'ascend' : ''}"><p class="kicker">Outcome · turn ${n.turn}</p><h2>${esc(r.title)}</h2>
+  <p class="mute">You chose: ${esc(r.choice)}</p><p>${esc(r.outcome)}</p>
+  <div class="chips">${r.cost ? costChips(r.cost) : ''}${chips(r.d)}${r.shocks.map(s => `<span class="chip c">${esc(s.name)} ${sign(s.pct)}%</span>`).join('')}${r.bonusLumen ? `<span class="chip up">+${r.bonusLumen} Lumen bonus</span>` : ''}</div>
+  <p class="small mute" style="margin-top:12px">This turn: ${sign(fmt(r.income))} Lumen after fleet upkeep · extractors ${typeof r.prod === 'object' ? RAW_COMMODITIES.filter(c => r.prod[c.id]).map(c => `+${r.prod[c.id]} ${c.short}`).join(', ') || 'idle' : `+${r.prod}`}${mfgTxt}${r.fuel ? ` · fleet fuel −${r.fuel} He-3` : ''} · +${r.passive} Ascension Points.</p>
+  ${r.follow ? `<div class="ev">A follow-up is coming: <b>${esc(r.follow)}</b></div>` : ''}
+  ${r.events.map(e => `<div class="ev">${esc(e)}</div>`).join('')}
+  <div class="row" style="margin-top:14px"><button class="pri" data-a="next">${pref.bypass || n.dispatches > 0 ? 'Next dispatch' : 'Continue'}</button><button class="ghost" data-tab="market">Market</button><button class="ghost" data-tab="comms">Comms${M.unread(n) ? ` (${M.unread(n)})` : ''}</button></div></article></div><aside>${sidePanel()}</aside></div>`;
+}
+
+async function choose(j) {
+  if (S.busy) return; S.busy = true;
+  try {
+    const n = S.nation, rep = E.decide(n, S.data, j, Math.random, pref.bypass);
+    for (const s of rep.shocks) S.market = await C.marketShock(s.id, s.pct, s.text);
+    S.market = await C.marketTurn();
+    n.issue = E.drawIssue(n, S.data, S.market); n.showLast = true;
+    M.writeMail(n, S.data, S.market, rep);
+    await persist();
+  } catch (e) { console.error(e); toast(/afford|No dispatches/.test(e.message) ? e.message : 'Something went wrong saving that decision.'); }
+  S.busy = false; render(); scrollTo(0, 0);
+}
+
+/* ---------- market + portfolio ---------- */
+function change(id, back = 10) { const h = S.market.h[id]; const a = h[Math.max(0, h.length - 1 - back)], b = h[h.length - 1]; return (b - a) / a * 100; }
+function spark(id, w = 90, h = 30) {
+  const a = S.market.h[id].slice(-40), mn = Math.min(...a), mx = Math.max(...a), r = mx - mn || 1;
+  const pts = a.map((v, i) => `${(i / (a.length - 1) * w).toFixed(1)},${(h - 2 - (v - mn) / r * (h - 4)).toFixed(1)}`).join(' ');
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${CN[id].color}" stroke-width="1.6"/></svg>`;
+}
+function portfolio() {
+  const n = S.nation; let total = 0;
+  const rows = COMMODITIES.map(c => { const h = n.hold[c.id], px = S.market.p[c.id], val = h.q * px, pl = h.q && h.cost ? (px - h.cost) * h.q : 0; total += val; return { c, h, px, val, pl }; });
+  const worth = n.treasury + total;
+  return `<section class="card" style="grid-column:1/-1"><h2>Portfolio</h2>
+  <div class="row" style="gap:28px"><div><span class="small mute">Net worth</span><div class="big">${fmt(worth)} Lm</div></div><div><span class="small mute">Treasury</span><div class="big" style="font-size:22px">${fmt(n.treasury)}</div></div><div><span class="small mute">Holdings</span><div class="big" style="font-size:22px">${fmt(total)}</div></div></div>
+  <div class="alloc" aria-label="Allocation">${worth > 0 ? `<i style="width:${Math.max(0, n.treasury) / worth * 100}%;background:#ffd27a"></i>` + rows.map(r => `<i style="width:${r.val / worth * 100}%;background:${r.c.color}"></i>`).join('') : ''}</div>
+  <div class="scroll"><table><thead><tr><th>Asset</th><th>Type</th><th class="n">Units</th><th class="n">Avg cost</th><th class="n">Price</th><th class="n">Value</th><th class="n">P/L</th></tr></thead><tbody>
+  ${rows.map(r => `<tr><td style="color:${r.c.color}">${r.c.short}${r.c.id === E.homeProd(n) ? ' ★' : ''}</td><td class="small mute">${r.c.cat === 'product' ? 'Product' : 'Raw'}</td><td class="n">${fmt(r.h.q)}</td><td class="n">${r.h.q && r.h.cost ? fmt(r.h.cost, 2) : '–'}</td><td class="n">${fmt(r.px, 2)}</td><td class="n">${fmt(r.val)}</td><td class="n ${r.pl >= 0 ? 'up' : 'dn'}">${r.h.q && r.h.cost ? sign(fmt(r.pl)) : '–'}</td></tr>`).join('')}
+  </tbody></table></div><p class="small mute">★ produced by your homeworld (+${E.production(n)} a turn, at no cost). Gold in the bar is Lumen in the treasury. Refined products carry the cost of their inputs and processing fee.</p></section>`;
+}
+function mktItemBtn(n, x) {
+  const ch = change(x.id), p = PLANTS[x.id];
+  const sub = p ? `Forged · hold ${fmt(n.hold[x.id].q)}` : `You hold ${fmt(n.hold[x.id].q)}`;
+  return `<button class="comm" data-comm="${x.id}" aria-pressed="${x.id === S.comm}"><span><b style="color:${x.color}">${x.name}</b><br><span class="small mute">${sub}</span></span><span><span class="px">${fmt(S.market.p[x.id], 2)}</span><br><span class="small ${ch >= 0 ? 'up' : 'dn'}">${sign(ch.toFixed(1))}% · 10 ticks</span></span>${spark(x.id)}</button>`;
+}
+function vMarket() {
+  const n = S.nation, c = CN[S.comm], f = E.fee(n), q = quote(S.market, c.id, S.qty, f), qs = quote(S.market, c.id, -S.qty, f);
+  const pl = PLANTS[c.id];
+  const originNote = pl
+    ? (() => {
+        const feeLm = E.mfgFee(n, pl.id);
+        const inVal = Object.entries(pl.in).reduce((s, [k, v]) => s + v * S.market.p[k], 0);
+        const margin = S.market.p[c.id] - inVal - feeLm;
+        return `<p class="small"><b>${esc(pl.app)}:</b> Forged in ${esc(pl.name)} (${costLine({ ...pl.in, lm: feeLm })}). Current spot margin over buying inputs: <b class="${margin >= 0 ? 'up' : 'dn'}">${sign(fmt(margin))} Lm/unit</b>.</p>`;
+      })()
+    : `<p class="small mute">Raw commodity harvested by Extractors (long-run equilibrium ~${fmt(c.base)} Lm).</p>`;
+  return `<div class="grid2">${portfolio()}<section class="card"><h2>Lattice market</h2><p class="small mute">${C.isShared() ? 'Shared market: every signed-in leader trades here. Prices move every 5 minutes.' : 'Local market: prices move every 5 minutes and on each turn.'} Fee ${(f * 100).toFixed(1)}%. Big orders move the price against you.</p>
+  ${E.blockaded(n) ? '<div class="alert">Your gates are blockaded. Trading reopens when the blockade lifts.</div>' : ''}
+  <div class="mkt-sec">Raw Commodities</div>
+  ${RAW_COMMODITIES.map(x => mktItemBtn(n, x)).join('')}
+  <div class="mkt-sec">Manufactured &amp; Metallurgical Products</div>
+  ${PRODUCTS.map(x => mktItemBtn(n, x)).join('')}
+  </section>
+  <section class="card"><h3 style="color:${c.color}">${c.name}</h3>${originNote}<div class="chart" id="chart"></div>
+  <div class="row" style="justify-content:space-between;margin-top:10px"><div class="qty"><button class="step" data-q="-10" aria-label="Ten fewer">−10</button><button class="step" data-q="-1" aria-label="One fewer">−1</button><input id="qty" inputmode="numeric" value="${S.qty}" aria-label="Units"><button class="step" data-q="1" aria-label="One more">+1</button><button class="step" data-q="10" aria-label="Ten more">+10</button><button class="step ghost" data-qmax="1" aria-label="Max units">Max</button></div>
+  <span class="small mute">Treasury ${fmt(n.treasury)} Lm · Held ${fmt(n.hold[c.id].q)}</span></div>
+  <div class="row" style="margin-top:10px"><button class="pri" data-trade="buy" ${E.canTrade(n, c.id, S.qty, q) ? 'disabled' : ''}>Buy · ${fmt(q.cost)} Lm</button><button data-trade="sell" ${E.canTrade(n, c.id, -S.qty, qs) ? 'disabled' : ''}>Sell · ${fmt(-qs.cost)} Lm</button></div>
+  <p class="small mute">Average fill: buy ${fmt(q.avg, 2)}, sell ${fmt(qs.avg, 2)}.</p></section>
+  <section class="card" style="grid-column:1/-1"><h3>Lattice wire</h3>${S.market.ev.length ? S.market.ev.map(e => `<div class="log">${esc(e.text)}</div>`).join('') : '<p class="mute">Quiet lanes. No market news yet.</p>'}</section></div>`;
+}
+function drawChart() {
+  const el = $('chart'); if (!el) return;
+  const W = el.clientWidth, H = el.clientHeight, a = S.market.h[S.comm], c = CN[S.comm];
+  const mn = Math.min(...a), mx = Math.max(...a), pad = (mx - mn) * 0.1 || 1, lo = mn - pad, hi = mx + pad, L = 48, B = 20;
+  const x = i => L + i / (a.length - 1) * (W - L - 6), y = v => 6 + (hi - v) / (hi - lo) * (H - B - 6);
+  const ticks = [lo + (hi - lo) * 0.15, (lo + hi) / 2, hi - (hi - lo) * 0.15];
+  const line = a.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${c.name} price history">
+  ${ticks.map(t => `<line x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="#1f2d45"/><text x="${L - 6}" y="${y(t) + 4}" fill="#8a99b2" font-size="11" text-anchor="end">${fmt(t)}</text>`).join('')}
+  <polygon points="${L},${H - B} ${line} ${x(a.length - 1)},${H - B}" fill="${c.color}22"/><polyline points="${line}" fill="none" stroke="${c.color}" stroke-width="2"/>
+  <circle cx="${x(a.length - 1)}" cy="${y(a[a.length - 1])}" r="4" fill="${c.color}"/>
+  <text x="${L}" y="${H - 4}" fill="#8a99b2" font-size="11">${a.length} ticks ago</text><text x="${W - 4}" y="${H - 4}" fill="#8a99b2" font-size="11" text-anchor="end">now</text></svg>`;
+}
+async function doTrade(side) {
+  if (S.busy) return; const n = S.nation, id = S.comm, qty = side === 'buy' ? S.qty : -S.qty;
+  if (!(S.qty > 0)) return toast('Enter a number of units.');
+  S.busy = true;
+  try {
+    const res = await C.marketTrade(m => { const q = quote(m, id, qty, E.fee(n)); const err = E.canTrade(n, id, qty, q); if (err) return { err }; trade(m, id, qty, E.fee(n)); return { q, m: structuredClone(m) }; });
+    if (res.err) toast(res.err); else { E.settle(n, id, qty, res.q); S.market = res.m; await persist(); toast(`${side === 'buy' ? 'Bought' : 'Sold'} ${S.qty} at ${fmt(res.q.avg, 2)}`); }
+  } catch (e) { console.error(e); toast('The trade did not go through. Try again.'); }
+  S.busy = false; render();
+}
+
+/* ---------- projects ---------- */
+const costLine = c => [c.lm ? `${fmt(c.lm)} Lm` : '', ...COMMODITIES.filter(x => c[x.id]).map(x => `${c[x.id]} ${x.short}`)].filter(Boolean).join(' · ');
+function vExtractors() {
+  const n = S.nation, out = E.output(n), eff = Math.round(E.efficiency(n) * 100), slots = siteSlots(n.tier);
+  const sites = n.sites.map((x, i) => { const e = EXTRACTORS[x.type], c = CN[x.type], err = E.canUpgrade(n, i);
+    return `<div class="proj"><div><b style="color:${c.color}">${e.name}</b> · level ${x.lvl}${x.type === E.homeProd(n) ? ' <span class="tag">homeworld +50%</span>' : ''}<br><span class="small">${esc(e.verb)}</span></div>
+    <div class="row">${x.lvl < EXTRACTOR_MAX_LVL ? `<button data-up="${i}" ${err ? 'disabled' : ''}>Upgrade · ${costLine(E.siteCost(x.type, x.lvl + 1))}</button>` : '<span class="tag">Max level</span>'}</div></div>`; }).join('');
+  const newer = Object.entries(EXTRACTORS).map(([k, e]) => { const err = E.canSite(n, k);
+    return `<button class="newsite" data-site="${k}" ${err ? 'disabled' : ''} style="color:${CN[k].color}"><b>${e.name}</b><span class="small" style="color:var(--ink)">${costLine(E.siteCost(k, 1))}</span></button>`; }).join('');
+  return `<section class="card"><h2>Extractors</h2>
+  <p>Farm the four raw resources. Every decision, industrial plant, project, ship and ascension rite draws on them.</p>
+  <div class="row small" style="gap:18px"><span>Sites <b>${n.sites.length}/${slots}</b></span><span>Power <b>${E.gridPower(n)}</b> for <b>${E.siteLevels(n)}</b> levels</span><span>Efficiency <b class="${eff < 100 ? 'dn' : 'up'}">${eff}%</b></span></div>
+  ${eff < 100 ? '<p class="small dn">Not enough Energy to run every level at full output. Raise Energy Output or build a Mirror Array.</p>' : '<p class="small mute">Each level draws 1 power; you get 1 power per 4 Energy Output.</p>'}
+  <p class="small">Per turn: ${RAW_COMMODITIES.filter(c => out[c.id]).map(c => `<b style="color:${c.color}">+${out[c.id]} ${c.short}</b>`).join(' · ') || 'nothing'}</p>
+  ${sites}<h3 style="margin-top:14px">Open a new site</h3><div class="sitegrid">${newer}</div></section>`;
+}
+function vPlants() {
+  const n = S.nation;
+  const rows = Object.values(PLANTS).map(p => {
+    const c = CN[p.id], st = n.plants?.[p.id] || { lvl: 0, auto: false };
+    const locked = p.tier > n.tier, feeLm = E.mfgFee(n, p.id), yld = Math.round(E.mfgYieldRate(n, p.id) * 100);
+    const inVal = Object.entries(p.in).reduce((s, [k, v]) => s + v * S.market.p[k], 0);
+    const px = S.market.p[p.id], margin = px - inVal - feeLm;
+    const upErr = E.canBuildPlant(n, p.id), maxB = E.maxManufacture(n, p.id);
+    const upCost = st.lvl < PLANT_MAX_LVL ? costLine(E.plantCost(p.id, st.lvl + 1)) : '';
+    const recipeTxt = `${costLine({ ...p.in, lm: feeLm })} → 1 ${c.short}`;
+    let ctrl = '';
+    if (locked) {
+      ctrl = `<span class="small mute">Unlocks at ${TIERS[p.tier - 1].name}</span>`;
+    } else if (st.lvl < 1) {
+      ctrl = `<button class="${upErr ? '' : 'pri'}" data-plant-up="${p.id}" ${upErr ? 'disabled' : ''}>Build · ${upCost}</button>${upErr ? `<span class="small mute">${esc(upErr)}</span>` : ''}`;
+    } else {
+      ctrl = `<button class="${maxB >= 1 ? 'pri' : ''}" data-mfg="${p.id}" data-batch="1" ${maxB < 1 ? 'disabled' : ''}>Craft ×1</button>
+        <button data-mfg="${p.id}" data-batch="5" ${maxB < 5 ? 'disabled' : ''}>×5</button>
+        <button data-mfg="${p.id}" data-batch="${Math.max(1, maxB)}" ${maxB < 1 ? 'disabled' : ''}>×Max (${maxB})</button>
+        <button class="${st.auto ? 'pri' : 'ghost'}" data-plant-auto="${p.id}">${st.auto ? `Auto: ON (${st.lvl}/turn)` : 'Auto: OFF'}</button>
+        ${st.lvl < PLANT_MAX_LVL ? `<button class="ghost" data-plant-up="${p.id}" ${upErr ? 'disabled' : ''}>Lv ${st.lvl + 1} · ${upCost}</button>` : '<span class="tag">Max level</span>'}`;
+    }
+    return `<div class="plant ${locked ? 'locked' : ''}">
+      <div class="plant-head">
+        <div><b style="color:${c.color}">${p.name}</b> ${st.lvl > 0 ? `· level ${st.lvl}` : ''} <span class="tag">${esc(p.app)}</span>${yld > 0 ? ` <span class="tag" style="color:var(--good)">+${yld}% yield</span>` : ''}<br>
+        <span class="small">${esc(p.verb)} (held: <b>${fmt(n.hold[p.id].q)}</b> ${c.short}).</span></div>
+      </div>
+      <div class="small mute" style="margin-top:4px">Recipe: <b>${recipeTxt}</b> · Market ${fmt(px)} Lm (<span class="${margin >= 0 ? 'up' : 'dn'}">${sign(fmt(margin))} Lm</span> over spot inputs)</div>
+      <div class="plant-ctrl">${ctrl}</div>
+    </div>`;
+  }).join('');
+  return `<section class="card"><h2>Metallurgy &amp; Industrial Plants</h2>
+  <p>Upgrade raw materials into high-value industrial products for market profit, advanced projects, and Type III / Third Ascension rites. Upgrading facilities cuts processing fees and boosts metallurgical recovery yield.</p>
+  ${rows}</section>`;
+}
+function vBuild() { return `<div class="grid2"><div>${vExtractors()}${vPlants()}</div><div>${vProjects()}</div></div>`; }
+function vProjects() {
+  const n = S.nation, b = n.projects.building, ready = E.tierReady(n);
+  const cur = n.tier < 3 ? `To reach ${TIERS[n.tier].name}: ${fmt(ready.need)} AP ${ready.ap ? '(done)' : `(you have ${fmt(n.ap)})`} and ${PROJECTS_PER_TIER} working ${TIERS[n.tier - 1].name} projects${ready.proj ? ' (done)' : ''}.`
+    : n.ascended ? 'The Third Ascension is complete.' : `For the Third Ascension: ${fmt(ASCENSION_AT)} AP and ${PROJECTS_PER_TIER} working Type III projects.`;
+  const rite = n.ascended ? '' : `<p>The ascension rite consumes ${Object.entries(E.riteFor(n)).map(([k, v]) => `<b class="${n.hold[k].q >= v ? 'up' : 'dn'}">${fmt(n.hold[k].q)}/${v} ${CN[k].short}</b>`).join(' · ')}.</p>`;
+  const card = p => {
+    const st = E.projectStatus(n, p), err = st === 'available' ? E.canBuild(n, p) : '';
+    const btn = st === 'available' ? `<button class="${err ? '' : 'pri'}" data-build="${p.id}" ${err ? 'disabled' : ''}>Build</button>${err ? `<span class="small mute">${esc(err)}</span>` : ''}`
+      : st === 'building' ? `<span class="tag">Building · ${b.left} turn${b.left > 1 ? 's' : ''} left</span>`
+      : st === 'done' ? '<span class="tag" style="color:var(--good)">Working</span>'
+      : st === 'disabled' ? `<span class="tag f">Damaged</span><button data-repair="${p.id}">Repair · ${fmt(Math.round(p.cost.lm * 0.4))} Lm</button>` : `<span class="small mute">Unlocks at ${TIERS[p.t - 1].name}</span>`;
+    return `<div class="proj ${st}"><div><b>${esc(p.name)}</b><br><span class="small">${esc(p.desc)}</span><br><span class="small mute">${costLine(p.cost)} · ${p.turns} turns</span></div><div class="row">${btn}</div></div>`;
+  };
+  return `<section class="card"><h2>Projects</h2><p>${cur}</p>${rite}<p class="small mute">One project builds at a time. Pick the ones that fit your path: energy, trade or war. Damaged projects stop working until repaired.</p>
+  ${b ? `<div class="ev">Under construction: <b>${esc(E.projectById(b.id).name)}</b>, ${b.left} turn${b.left > 1 ? 's' : ''} left.</div>` : ''}</section>
+  ${[1, 2, 3].map(t => `<section class="card"><h3>${TIERS[t - 1].name} · ${TIERS[t - 1].sub}</h3>${PROJECTS.filter(p => p.t === t).map(card).join('')}</section>`).join('')}
+  <section class="card"><h3>Fund the Ascension</h3><p class="small">Turn Lumen straight into progress: ${E.AP_COST * n.tier} Lumen per Ascension Point at ${TIERS[n.tier - 1].name}.</p>
+  <div class="row">${[10, 50].map(p => { const lm = p * E.AP_COST * n.tier, an = E.fundAnti(n, p); return `<button data-fund="${p}" ${lm > n.treasury || an > n.hold.anti.q ? 'disabled' : ''}>+${p} AP · ${fmt(lm)} Lm, ${an} Anti</button>`; }).join('')}</div>
+  <p class="small mute">Lumen is an in-game currency only. It can't be bought, sold or cashed out.</p></section>`;
+}
+
+/* ---------- fleet ---------- */
+function vFleet() {
+  const n = S.nation, m = E.mods(n), yard = !!m.yard, P = E.power(n), guard = E.homeGuard(n);
+  const shipRow = t => { const s = SHIPS[t], c = E.shipCost(n, t);
+    return `<div class="proj"><div><b>${s.name}</b> · you have ${n.fleet[t]}<br><span class="small">Attack ${s.atk} · Hull ${s.hp} · strong against ${SHIPS[s.beats].name}s · upkeep ${s.upkeep} Lm</span><br><span class="small mute">${costLine(c)}</span></div>
+    <div class="row">${[1, 5].map(q => `<button data-ship="${t}" data-n="${q}" ${E.canBuy(n, t, q) ? 'disabled' : ''}>+${q}</button>`).join('')}</div></div>`; };
+  const rv = S.target && n.rivals.find(r => r.id === S.target);
+  const rivals = n.rivals.map(r => { const Q = E.rivalPower(r), inRange = Q >= P * 0.5 && Q <= P * 2;
+    return `<div class="proj"><div><b style="color:${DOCTRINES[r.doctrine].color}">${esc(r.name)}</b><br><span class="small">Power ${fmt(Q)} · ${count(r.fleet)} ships · produces ${CN[r.prod].short} · hostility ${Math.round(r.hostility)}</span>${r.calmUntil > n.turn ? `<br><span class="small up">Blockaded for ${r.calmUntil - n.turn} turns</span>` : ''}</div>
+    <div class="row">${yard ? `<button data-target="${r.id}" ${inRange ? '' : 'disabled'}>${inRange ? 'Plan attack' : Q < P * 0.5 ? 'Too weak' : 'Too strong'}</button>` : ''}</div></div>`; }).join('');
+  const plan = rv ? (() => { const err = E.canLaunch(n, rv, S.mission, S.send);
+    return `<section class="card" id="plan"><h3>Attack ${esc(rv.name)}</h3><p class="small mute">Their fleet: ${fleetLine(rv.fleet)}. Your power ${fmt(P)}, theirs ${fmt(E.rivalPower(rv))}.</p>
+    <div class="row">${Object.entries(MISSIONS).map(([k, x]) => `<button data-mission="${k}" aria-pressed="${S.mission === k}" class="${S.mission === k ? 'pri' : ''}">${x.name}</button>`).join('')}</div>
+    <p class="small">${esc(MISSIONS[S.mission].desc)}</p>
+    ${TYPES.map(t => `<div class="sbar"><span>${SHIPS[t].name}s</span><input type="range" id="send-${t}" min="0" max="${n.fleet[t]}" value="${Math.min(S.send[t], n.fleet[t])}" aria-label="${SHIPS[t].name}s to send"><span>${Math.min(S.send[t], n.fleet[t])}</span></div>`).join('')}
+    <p class="small mute">Fuel: 1 Helium-3 per 4 ships (you have ${n.hold.he3.q}). Arrives in ${Math.max(1, 2 + m.travel)} turns.${n.stats.civil > 60 ? ' War weariness: −2 Stability when you launch.' : ''}</p>
+    <div class="row"><button class="pri" data-a="launch" ${err ? 'disabled' : ''}>Launch</button><button class="ghost" data-a="all">Send everything</button><button class="ghost" data-a="cancelplan">Cancel</button></div><p class="small dn" id="planerr">${esc(err)}</p></section>`; })() : '';
+  return `<div class="grid2"><section class="card"><h2>Fleet</h2>
+  <p class="small">Home guard: ${fleetLine(guard)}, always defending and never lost for good. Defence ×${E.defenceMod(n).toFixed(2)}, attack ×${E.attackMod(n).toFixed(2)} (morale from Stability).</p>
+  ${n.turn <= PROTECT_TURNS ? `<p class="small up">Founding protection: rivals can't attack you until turn ${PROTECT_TURNS + 1}.</p>` : n.shieldUntil > n.turn ? `<p class="small up">Shielded after the last attack for ${n.shieldUntil - n.turn} turns.</p>` : ''}
+  ${yard ? `<p class="small mute">Ships ${count(n.fleet) + E.inTransit(n)} / ${E.fleetCap(n)} · upkeep ${E.upkeep(n)} Lm and ${Math.ceil(count(n.fleet) / FUEL_PER_SHIPS)} He-3 a turn (you hold ${n.hold.he3.q}).</p>${n.fuelStarved ? '<p class="small dn">Out of fuel: attack and defence are down by a quarter.</p>' : ''}${TYPES.map(shipRow).join('')}` : '<p>Build a <b>Naval Yard</b> in Projects to commission ships and launch missions. Until then, your home guard and a Planetary Shield are your defence.</p>'}</section>
+  <section class="card"><h2>Threats and missions</h2>
+  ${n.incoming.map(x => `<div class="alert">${esc(n.rivals.find(r => r.id === x.rv).name)}: ${x.kind} with ${fleetLine(x.ships)}, arriving in ${x.arrive - n.turn} turn${x.arrive - n.turn > 1 ? 's' : ''}.</div>`).join('') || '<p class="mute small">No hostile fleets inbound.</p>'}
+  ${n.missions.map(x => `<div class="ev">Your ${x.kind} on ${esc(n.rivals.find(r => r.id === x.rv).name)} (${fleetLine(x.ships)}) arrives in ${x.arrive - n.turn} turn${x.arrive - n.turn > 1 ? 's' : ''}.</div>`).join('')}
+  <p class="small mute">Raiders beat Dreadnoughts, Lancers beat Raiders, Dreadnoughts beat Lancers.</p></section>
+  ${plan}
+  <section class="card"><h2>Rival nations</h2><p class="small mute">You can attack nations with between half and double your power (${fmt(P)}).</p>${rivals}</section>
+  <section class="card"><h2>Battle reports</h2>${n.reports.length ? n.reports.map(r => `<div class="log"><span class="small mute">Turn ${r.t}</span> <b class="${r.win ? 'up' : 'dn'}">${esc(r.title)}</b>${r.lines.map(l => `<br><span class="small">${esc(l)}</span>`).join('')}</div>`).join('') : '<p class="mute">No battles yet.</p>'}</section></div>`;
+}
+
+/* ---------- nation ---------- */
+function compass(n) {
+  const { hub, exp } = E.axes(n.stats), cx = Math.max(5, Math.min(95, 50 + exp / 2)), cy = Math.max(5, Math.min(95, 50 - hub / 2));
+  const q = (x, y, id) => `<text x="${x}" y="${y}" fill="${DOCTRINES[id].color}" font-size="5" text-anchor="middle">${DOCTRINES[id].name.replace('The ', '')}</text>`;
+  return `<svg class="compass" viewBox="0 0 100 100" font-family="system-ui,sans-serif" role="img" aria-label="Doctrine compass"><rect x="1" y="1" width="98" height="98" rx="4" fill="#0b111d" stroke="#1f2d45"/>
+  <line x1="50" y1="2" x2="50" y2="98" stroke="#1f2d45"/><line x1="2" y1="50" x2="98" y2="50" stroke="#1f2d45"/><rect x="40" y="40" width="20" height="20" fill="#e8e2d011" stroke="#e8e2d044" stroke-dasharray="1 1"/>
+  ${q(25, 12, 'vigil')}${q(75, 12, 'forge')}${q(25, 93, 'commons')}${q(75, 93, 'wayfare')}<text x="50" y="62.5" fill="#e8e2d0aa" font-size="3.5" text-anchor="middle">Concord</text>
+  <text x="3" y="48" fill="#8a99b2" font-size="3.5">Stewardship</text><text x="97" y="48" fill="#8a99b2" font-size="3.5" text-anchor="end">Expansion</text><text x="52" y="6" fill="#8a99b2" font-size="3.5">Hub</text><text x="52" y="97" fill="#8a99b2" font-size="3.5">Web</text>
+  <circle cx="${cx}" cy="${cy}" r="3" fill="#ff7a3d" stroke="#fff" stroke-width=".6"/></svg>`;
+}
+function vDossier(n) {
+  const w = HOMEWORLDS[n.world];
+  const worldTitle = E.sectorName(n, S.data, 1) || w.name;
+  const sysTitle = E.sectorName(n, S.data, 2) || 'Home Star System';
+  const reachTitle = E.sectorName(n, S.data, 3) || 'Outer Reach';
+  const doneIds = new Set(n.projects.done);
+  const doneByTier = t => PROJECTS.filter(p => p.t === t && doneIds.has(p.id)).map(p => p.name);
+  const hasYard = doneIds.has('yard') && !n.projects.disabled.includes('yard');
+
+  const h1 = true;
+  const h2 = n.tier >= 2 || n.ap >= 150;
+  const h3 = n.turn > PROTECT_TURNS || hasYard;
+  const h4 = n.tier >= 3 || n.ap >= 900;
+  const h5 = n.ascended;
+  const h5Ping = !h5 && n.ap >= 2400;
+  const unlocked = [h1, h2, h3, h4, h5].filter(Boolean).length;
+
+  const ring = (r, on, color, dash = '') => `<circle cx="100" cy="100" r="${r}" fill="none" stroke="${on ? color : '#1f2d45'}" stroke-width="${on ? '1.3' : '0.8'}" ${dash ? `stroke-dasharray="${dash}"` : ''} opacity="${on ? '0.85' : '0.45'}"/>`;
+  const rivalDots = h3 ? n.rivals.map((rv, idx) => {
+    const ang = (idx / n.rivals.length) * Math.PI * 2 - Math.PI / 2;
+    const rx = (100 + Math.cos(ang) * 54).toFixed(1), ry = (100 + Math.sin(ang) * 54).toFixed(1);
+    return `<circle cx="${rx}" cy="${ry}" r="3.2" fill="${DOCTRINES[rv.doctrine].color}"/><title>${esc(rv.name)}</title>`;
+  }).join('') : '';
+  const beyondDots = (h5 || h5Ping) ? [28, 145, 225, 315].map(deg => {
+    const rad = deg * Math.PI / 180, rx = (100 + Math.cos(rad) * 90).toFixed(1), ry = (100 + Math.sin(rad) * 90).toFixed(1);
+    return `<circle cx="${rx}" cy="${ry}" r="${h5 ? 2.6 : 1.8}" fill="#e7a6ff" opacity="${h5 ? 0.95 : 0.55}"/>`;
+  }).join('') : '';
+  const mapSvg = `<svg class="dossier-map" viewBox="0 0 200 200" role="img" aria-label="Stellar dossier horizon chart">
+    <rect x="2" y="2" width="196" height="196" rx="10" fill="#070c16" stroke="#1f2d45"/>
+    ${ring(90, h5, '#e7a6ff', h5 ? '' : '3 3')}
+    ${ring(72, h4, '#ffd27a', h4 ? '' : '2 3')}
+    ${ring(54, h3, '#7fd6ff', h3 ? '' : '2 3')}
+    ${ring(34, h2, '#ff7a3d', h2 ? '' : '2 3')}
+    ${ring(16, h1, CN[w.prod].color)}
+    <circle cx="100" cy="100" r="5" fill="${CN[w.prod].color}"/>
+    ${h2 ? '<circle cx="116" cy="84" r="2.8" fill="#ffd27a"/><circle cx="78" cy="118" r="2.2" fill="#7fd6ff"/>' : ''}
+    ${rivalDots}
+    ${h4 ? '<circle cx="152" cy="48" r="3" fill="#ffd27a"/><circle cx="48" cy="152" r="3" fill="#ffd27a"/>' : ''}
+    ${beyondDots}
+    <text x="100" y="191" fill="#8a99b2" font-size="7" text-anchor="middle">${h5 ? 'Extragalactic Horizon Charted' : h4 ? 'Galactic Edge Surveyed' : h3 ? 'Rival Lanes Mapped' : h2 ? 'Star System Charted' : 'Planetary Cradle'}</text>
+  </svg>`;
+
+  const t1 = doneByTier(1), t2 = doneByTier(2), t3 = doneByTier(3);
+  const items = [
+    {
+      on: true, cls: 'on', title: `I. Planetary Cradle · ${worldTitle}`, badge: 'Type I · Planetary',
+      body: `${w.name} (${w.story}) Running ${n.sites.length}/${siteSlots(n.tier)} extractor sites yielding +${E.production(n)} ${CN[w.prod].name}/turn.${t1.length ? ` Planetary works: ${t1.join(', ')}.` : ''}`,
+    },
+    {
+      on: h2, cls: h2 ? 'on' : 'locked', title: `II. Star System · ${h2 ? sysTitle : 'Uncharted Orbitals'}`, badge: h2 ? 'Type II · Stellar' : '150 AP or Type II',
+      body: h2
+        ? `Deep-system telemetry locked on ${sysTitle}. Orbital belts support ${n.sites.filter(s => s.type !== w.prod).length || 'expanding'} off-world extractors.${t2.length ? ` Stellar works online: ${t2.join(', ')}.` : ' Ready for stellar-scale megastructures.'}`
+        : 'Long-range orbital telemetry remains dark. Reach 150 Ascension Points or Type II (Stellar) to chart the wider star system.',
+    },
+    {
+      on: h3, cls: h3 ? 'on' : 'locked', title: 'III. Sector Lanes & Rivals', badge: h3 ? `${n.rivals.length} Signals` : `Naval Yard or Turn ${PROTECT_TURNS + 1}`,
+      body: h3
+        ? n.rivals.map(rv => `${rv.name} (${DOCTRINES[rv.doctrine].name}, ${CN[rv.prod].short}, power ${fmt(E.rivalPower(rv))}${rv.calmUntil > n.turn ? ', blockaded' : ''})`).join(' · ')
+        : `Relay silence holds across neighboring gates during founding protection. Build a Naval Yard or pass turn ${PROTECT_TURNS} to map rival sectors.`,
+    },
+    {
+      on: h4, cls: h4 ? 'on' : 'locked', title: `IV. Galactic Rim · ${h4 ? reachTitle : 'Dark Sector'}`, badge: h4 ? 'Type III · Galactic' : '900 AP or Type III',
+      body: h4
+        ? `Relay beacons now span ${reachTitle} to the edge of the galactic disk.${t3.length ? ` Galactic works active: ${t3.join(', ')}.` : ' Outer rim gates await Type III projects.'}`
+        : 'The outer spiral arms are silent. Reach 900 Ascension Points or Type III (Galactic) to survey the rim.',
+    },
+    {
+      on: h5 || h5Ping, cls: h5 ? 'beyond' : 'locked', title: 'V. Beyond the Galactic Edge', badge: h5 ? 'Ascended · Charted' : h5Ping ? 'Signal Detected' : `${fmt(ASCENSION_AT)} AP · Ascension`,
+      body: h5
+        ? `Third Ascension achieved. Intergalactic dark-matter filaments and dormant beacons beyond the rim are now linked to ${n.name}'s Lattice.`
+        : h5Ping
+          ? `Faint carrier echoes detected beyond the galactic rim. Complete the Third Ascension (${fmt(ASCENSION_AT)} AP, two Type III projects, and the Ascension Rite) to cross the void.`
+          : `Beyond the galactic halo lies the intergalactic dark. Complete the Third Ascension (${fmt(ASCENSION_AT)} AP) to map what waits outside the galaxy.`,
+    },
+  ];
+
+  return `<section class="card" style="grid-column:1/-1">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <div><h2>Stellar Dossier</h2><p class="small mute" style="margin:0">Gradually expands from your homeworld to the edge of the galaxy and beyond (${unlocked}/5 horizons charted).</p></div>
+      <span class="tag">${TIERS[n.tier - 1].name} · ${n.ascended ? 'Ascended' : TIERS[n.tier - 1].sub}</span>
+    </div>
+    <div class="dossier-grid">
+      <div>${mapSvg}</div>
+      <div class="horizons">${items.map(it => `<div class="horizon ${it.cls}"><div class="horizon-head"><b>${esc(it.title)}</b><span class="tag">${esc(it.badge)}</span></div><p class="small" style="margin:0">${esc(it.body)}</p></div>`).join('')}</div>
+    </div>
+  </section>`;
+}
+function vNation() {
+  const n = S.nation, d = DOCTRINES[n.doctrine], w = HOMEWORLDS[n.world];
+  const steps = [...TIERS.map(t => ({ name: t.name, sub: t.sub, at: E.tierAt(n, t.n), on: n.tier >= t.n })), { name: 'Ascension', sub: 'Galaxy', at: ASCENSION_AT, on: n.ascended }];
+  return `<div class="grid2"><section class="card"><h2 style="color:${d.color}">${d.name}</h2><p class="kicker" style="color:var(--mute)">${d.title}${n.doctrine !== n.origin ? ` · founded as ${DOCTRINES[n.origin].name}` : ''}</p>
+  ${compass(n)}<p class="small mute">Your doctrine drifts with your stats: freedoms pull you toward Web, Economy over Stability pulls you toward Expansion.</p>
+  <p><b class="up">${esc(d.perk[0])}:</b> ${esc(d.perk[1])}<br><b class="dn">${esc(d.weak[0])}:</b> ${esc(d.weak[1])}</p></section>
+  <section class="card"><h2>State of the civilization</h2><p class="small mute">${esc(w.name)}: produces ${CN[w.prod].name}.</p>${statBars({ ...n.stats, ap: n.ap })}
+  <p class="small mute" style="margin-top:10px">Each turn: ${sign(E.incomePerTurn(n))} Lumen after upkeep, +${E.production(n)} ${CN[w.prod].short}, +${E.passiveAP(n)} Ascension Points. Stability drifts toward a level set by your Economy and how balanced your freedoms are.</p>
+  <h3 style="margin-top:16px">The climb</h3><div class="ladder">${steps.map(s => `<div class="${s.on ? 'on' : ''}"><b>${s.name}</b>${s.sub}<br><span class="mute">${fmt(s.at)} AP</span></div>`).join('')}</div>
+  <p class="small mute">Each step also needs ${PROJECTS_PER_TIER} working projects from the stage before it.</p></section>
+  ${vDossier(n)}
+  <section class="card"><h2>Chronicle</h2>${n.log.slice(0, 25).map(l => `<div class="log"><span class="small mute">Turn ${l.t}</span> ${esc(l.text)}</div>`).join('') || '<p class="mute">No entries yet.</p>'}</section>
+  <section class="card"><h2>Settings</h2>${account()}
+  <p style="margin:14px 0 6px"><b>Dispatch hints</b></p><div class="row">${[['advisors', 'Advisors'], ['exact', 'Exact numbers'], ['off', 'None']].map(([k, l]) => `<button data-hints="${k}" class="${pref.hints === k ? 'pri' : ''}">${l}</button>`).join('')}</div>
+  <p class="small mute">Advisors show direction only and who backs each option. Exact numbers make choices easier and less interesting.</p>
+  <p style="margin:14px 0 6px"><b>Beta dispatch cooldown</b> <span class="tag beta">BETA</span></p><div class="row"><button data-bypass="0" class="${!pref.bypass ? 'pri' : ''}">3h cooldown (Normal)</button><button data-bypass="1" class="${pref.bypass ? 'pri' : ''}">Bypass (Beta testing)</button></div>
+  <p class="small mute">Normally you store up to ${DISPATCH_MAX} dispatches (1 every 3 hours). Enable Bypass while beta testing to play dispatches without waiting.</p>
+  <div class="row" style="margin-top:12px"><button class="ghost" data-a="codex">Codex</button><button class="ghost" data-a="title">Title screen</button><button data-a="reset" class="${S.confirmReset ? 'pri' : ''}">${S.confirmReset ? 'Tap again to abandon this civilization' : 'Start a new civilization'}</button></div></section></div>`;
+}
+function vHow() {
+  return `<section class="card"><h2>How to play</h2>
+  <p>Each turn a dispatch arrives with three or four options. Your choice changes six stats and your Ascension Points, can move a commodity's price, and may trigger a follow-up. Stats near 0 or 100 resist change, and Stability settles toward a level set by your Economy and how balanced your freedoms are.</p>
+  <p>Lumen Income fills your treasury, Extractors harvest raw commodities, and Metallurgy &amp; Industrial Plants refine raw materials into high-value manufactured products (Cryo-Superconductors, Phase-Locked Cores, Antimatter Drives, and Astral Meta-Alloys) to sell on the Lattice market or fuel advanced works. To climb to the next Type you need Ascension Points, two working projects from your current stage, and the Ascension Rite. The Third Ascension needs ${fmt(ASCENSION_AT)} AP and two Type III projects.</p>
+  <p>Rivals start raiding after turn ${PROTECT_TURNS}. Build a Naval Yard to raise Raiders, Lancers and Dreadnoughts: Raiders beat Dreadnoughts, Lancers beat Raiders, Dreadnoughts beat Lancers. Raid rivals for Lumen, blockade them to stop their raids and lift their commodity's price, or besiege them for a share of their production.</p></section>`;
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const n = S.nation, ds = b.dataset;
+  if (ds.tab) {
+    S.tab = ds.tab; S.confirmReset = false;
+    if (ds.tab === 'market') C.getMarket().then(m => { S.market = m; if (S.view === 'game' && S.tab === 'market') render(); }).catch(() => {});
+    render(); scrollTo(0, 0); return;
+  }
+  if (ds.opt) return choose(+ds.opt);
+  if (ds.doc) { S.draftName = $('nname')?.value || S.draftName; S.pickDoc = ds.doc; render(); return; }
+  if (ds.world) { S.world = ds.world; render(); return; }
+  if (ds.comm) { S.comm = ds.comm; render(); return; }
+  if (ds.q) { S.qty = Math.max(1, (+S.qty || 0) + +ds.q); render(); return; }
+  if (ds.qmax) {
+    const held = n.hold[S.comm]?.q || 0, px = S.market.p[S.comm] * (1 + E.fee(n)) * 1.05;
+    S.qty = held > 0 ? held : Math.max(1, Math.floor(Math.max(0, n.treasury) / Math.max(1, px)));
+    render(); return;
+  }
+  if (ds.trade) return doTrade(ds.trade);
+  if (ds.hints) { pref.hints = ds.hints; render(); return; }
+  if (ds.bypass !== undefined) { pref.bypass = ds.bypass === '1'; render(); toast(pref.bypass ? 'Beta dispatch bypass enabled.' : '3h dispatch cooldown enabled.'); return; }
+  const act = async (err, ok) => { if (err) toast(err); else { await persist(); if (ok) toast(ok); } render(); };
+  if (ds.fund) return act(E.fundAP(n, +ds.fund), `+${ds.fund} Ascension Points`);
+  if (ds.build) return act(E.build(n, ds.build), 'Construction begins');
+  if (ds.site) return act(E.buildSite(n, ds.site), `${EXTRACTORS[ds.site].name} opened`);
+  if (ds.up) return act(E.upgradeSite(n, +ds.up), 'Upgraded');
+  if (ds.plantUp) return act(E.buildPlant(n, ds.plantUp), `${PLANTS[ds.plantUp].name} ready`);
+  if (ds.mfg) {
+    const info = {}, err = E.manufacture(n, ds.mfg, +ds.batch, false, info);
+    return act(err, err ? '' : `Manufactured ${info.produced} ${CN[ds.mfg].short}${info.bonus ? ` (+${info.bonus} bonus)` : ''}`);
+  }
+  if (ds.plantAuto) return act(E.toggleAutoPlant(n, ds.plantAuto), n.plants[ds.plantAuto]?.auto ? 'Auto-run disabled' : 'Auto-run enabled');
+  if (ds.mail) { const m = n.mail.find(x => x.id === +ds.mail); if (m) { m.read = true; S.openMail = S.openMail === m.id ? null : m.id; S.tab = 'comms'; persist(); render(); } return; }
+  if (ds.repair) return act(E.repair(n, ds.repair), 'Repaired');
+  if (ds.ship) return act(E.buyShips(n, ds.ship, +ds.n), `Commissioned ${ds.n} ${SHIPS[ds.ship].name}${+ds.n > 1 ? 's' : ''}`);
+  if (ds.target) { S.target = ds.target; S.send = { ...n.fleet }; render(); $('plan')?.scrollIntoView({ block: 'start' }); return; }
+  if (ds.mission) { S.mission = ds.mission; render(); $('plan')?.scrollIntoView({ block: 'start' }); return; }
+  const a = ds.a;
+  if (a === 'launch') { const err = E.launch(n, S.target, S.mission, S.send); if (!err) S.target = null; return act(err, 'Fleet launched'); }
+  if (a === 'all') { S.send = { ...n.fleet }; render(); $('plan')?.scrollIntoView({ block: 'start' }); }
+  if (a === 'cancelplan') { S.target = null; render(); }
+  if (a === 'readall') { n.mail.forEach(m => m.read = true); persist(); render(); }
+  if (a === 'continue') { S.view = 'game'; S.tab = 'council'; render(); scrollTo(0, 0); }
+  if (a === 'new') { S.view = 'lore'; render(); scrollTo(0, 0); }
+  if (a === 'codex') { S.codexFrom = S.view === 'game' ? 'game' : 'title'; S.view = 'codex'; render(); scrollTo(0, 0); }
+  if (a === 'title') { S.view = 'title'; S.confirmReset = false; render(); scrollTo(0, 0); }
+  if (a === 'todoctrine') { S.view = 'doctrine'; render(); scrollTo(0, 0); }
+  if (a === 'next') { n.showLast = false; persist(); render(); scrollTo(0, 0); }
+  if (a === 'found') {
+    S.nation = E.newNation(S.draftName, S.pickDoc, S.world, S.answers, S.data);
+    E.log(S.nation, `${S.draftName} signs the Accord of Embers under ${DOCTRINES[S.pickDoc].name}, from a ${HOMEWORLDS[S.world].name}.`, 'event');
+    S.nation.issue = E.drawIssue(S.nation, S.data, S.market); M.welcome(S.nation, S.market);
+    await persist(); S.view = 'game'; S.tab = 'council'; render(); scrollTo(0, 0);
+  }
+  if (a === 'signin') { try { await C.signIn(); } catch (err) { toast(err.message || 'Sign-in failed.'); } }
+  if (a === 'signout') { await C.signOut(); C.watchMarket(null); S.nation = adopt(C.localNation()); S.market = await C.getMarket(); S.view = 'title'; render(); }
+  if (a === 'reset') { if (!S.confirmReset) { S.confirmReset = true; render(); return; } await C.deleteNation().catch(() => {}); if (!C.isShared()) C.resetLocalMarket(); S.nation = null; S.market = await C.getMarket(); S.confirmReset = false; S.view = 'lore'; render(); }
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'f1') return; e.preventDefault();
+  S.draftName = $('nname').value.trim(); if (!S.draftName) return;
+  S.view = 'founding'; S.world = Object.keys(HOMEWORLDS).find(k => HOMEWORLDS[k].prod === DOCTRINES[S.pickDoc].commodity) || 'gasmoon'; render(); scrollTo(0, 0);
+});
+document.addEventListener('change', e => { const m = e.target.name?.match(/^fq(\d)$/); if (m) S.answers[+m[1]] = +e.target.value; });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'qty') {
+    S.qty = Math.max(0, parseInt(t.value, 10) || 0); const f = E.fee(S.nation), q = quote(S.market, S.comm, S.qty, f), qs = quote(S.market, S.comm, -S.qty, f);
+    const [buy, sell] = document.querySelectorAll('[data-trade]'); buy.textContent = `Buy · ${fmt(q.cost)} Lm`; sell.textContent = `Sell · ${fmt(-qs.cost)} Lm`;
+    buy.disabled = !S.qty || !!E.canTrade(S.nation, S.comm, S.qty, q); sell.disabled = !S.qty || !!E.canTrade(S.nation, S.comm, -S.qty, qs);
+  }
+  const s = t.id?.match(/^send-(\w+)$/);
+  if (s) {
+    S.send[s[1]] = +t.value; t.nextElementSibling.textContent = t.value;
+    const rv = S.nation.rivals.find(r => r.id === S.target), err = E.canLaunch(S.nation, rv, S.mission, S.send);
+    const btn = document.querySelector('[data-a=launch]'); if (btn) btn.disabled = !!err; const pe = $('planerr'); if (pe) pe.textContent = err;
+  }
+});
+document.addEventListener('keydown', e => {
+  if (S.view !== 'game' || S.tab !== 'council' || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  const n = S.nation;
+  if (!n || n.showLast || (!pref.bypass && E.nextDispatchIn(n) > 0 && n.dispatches <= 0)) return;
+  const j = 'abcd1234'.indexOf(e.key.toLowerCase()); if (j < 0) return;
+  const i = n.issue && S.data.byId.get(n.issue.id); if (i && i.o[j % 4]) choose(j % 4);
+});
+setInterval(() => {
+  if (S.view !== 'game' || S.tab !== 'council' || !S.nation || pref.bypass || S.nation.showLast) return;
+  const el = $('cd-timer');
+  if (!el) return;
+  const left = E.nextDispatchIn(S.nation);
+  if (left <= 0 && S.nation.dispatches > 0) render();
+  else el.textContent = fmtDur(left);
+}, 1000);
+const ro = new ResizeObserver(() => { if (S.view === 'game' && S.tab === 'market') drawChart(); });
+ro.observe(document.body);
+
+boot();

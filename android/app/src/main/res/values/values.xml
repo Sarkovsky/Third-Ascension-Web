@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Third Ascension</string>
+    <color name="bg">#05070D</color>
+    <color name="ember">#FF7A3D</color>
+</resources>

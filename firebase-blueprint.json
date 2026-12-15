@@ -1,0 +1,102 @@
+{
+  "entities": {
+    "NationSave": {
+      "title": "NationSave",
+      "description": "Serialized civilization state and indexed metadata for a player's saved game.",
+      "type": "object",
+      "properties": {
+        "json": {
+          "type": "string",
+          "description": "JSON-serialized civilization state object.",
+          "minLength": 2,
+          "maxLength": 299999
+        },
+        "name": {
+          "type": "string",
+          "description": "Player civilization name.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "ap": {
+          "type": "number",
+          "description": "Current Ascension Points."
+        },
+        "tier": {
+          "type": "number",
+          "description": "Current civilization tier (1 to 3)."
+        },
+        "doctrine": {
+          "type": "string",
+          "description": "Active doctrine ID.",
+          "enum": ["vigil", "forge", "commons", "wayfare", "concord"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last save."
+        }
+      },
+      "required": ["json", "name", "ap", "tier", "doctrine", "updatedAt"]
+    },
+    "CommodityMap": {
+      "title": "CommodityMap",
+      "description": "Numeric map keyed by the four raw commodities and four manufactured industrial products.",
+      "type": "object",
+      "properties": {
+        "he3": { "type": "number" },
+        "dmo": { "type": "number" },
+        "alloy": { "type": "number" },
+        "anti": { "type": "number" },
+        "cryo": { "type": "number" },
+        "core": { "type": "number" },
+        "drive": { "type": "number" },
+        "frame": { "type": "number" }
+      },
+      "required": ["he3", "dmo", "alloy", "anti", "cryo", "core", "drive", "frame"]
+    },
+    "SharedMarket": {
+      "title": "SharedMarket",
+      "description": "Global Lattice commodity and industrial product market state shared across signed-in players.",
+      "type": "object",
+      "properties": {
+        "p": {
+          "type": "object",
+          "$ref": "#/entities/CommodityMap",
+          "description": "Current commodity and product prices."
+        },
+        "h": {
+          "type": "object",
+          "description": "Price history arrays per commodity and product (up to 120 ticks each)."
+        },
+        "flow": {
+          "type": "object",
+          "$ref": "#/entities/CommodityMap",
+          "description": "Net order flow pressure per commodity."
+        },
+        "ev": {
+          "type": "array",
+          "description": "Recent market wire events (up to 12 entries)."
+        },
+        "tick": {
+          "type": "number",
+          "description": "Monotonic market tick counter."
+        },
+        "lastTick": {
+          "type": "number",
+          "description": "Epoch milliseconds of the last time-based tick."
+        }
+      },
+      "required": ["p", "h", "flow", "ev", "tick", "lastTick"]
+    }
+  },
+  "firestore": {
+    "/nations/{uid}": {
+      "schema": { "$ref": "#/entities/NationSave" },
+      "description": "Private player civilization save documents keyed by Firebase Auth UID."
+    },
+    "/market/{marketId}": {
+      "schema": { "$ref": "#/entities/SharedMarket" },
+      "description": "Shared global market document (doc ID 'global')."
+    }
+  }
+}
