@@ -7,19 +7,19 @@ Game design and setting by Cesar Ian Caermare.
 ## What's in the game
 
 - **Founding:** pick one of four doctrines (the Vigil, Forge, Commons or Wayfare), a homeworld that produces one commodity every turn, and answers to three founding questions. Your doctrine drifts as your stats change, and the centre of the grid is the Concord.
-- **1,984 dispatches with 6,000 options.** Each option changes Economy, Civil Freedom, Political Freedom, Energy Output, Lumen Income, Stability and Ascension Points. It can also move a commodity's price and queue a follow-up. Stats resist being pushed to extremes, and Stability, Energy and Lumen Income pull on each other every turn.
-- **Advisors:** by default each option shows the direction of its two biggest effects and which advisor backs it (Treasurer, Speaker, Marshal). Exact numbers are a setting.
-- **Non-linear progress:** each tier needs Ascension Points *and* two working projects chosen from that tier (energy, trade or military). Riots and sieges can damage projects, and they stay out of action until repaired.
-- **Resources on every decision:** each response costs or pays Lumen and commodities, shown on the option. A response you can't afford is locked. If you can't afford any of them, the one you choose goes through as an emergency decree that costs Stability. Doctrines start with 1,200 to 1,400 Lumen and a stock of their own commodity.
-- **Resource farming:** build and upgrade extractors (Helium-3 Scoops, Dark-Matter Shafts, Alloy Foundries, Antimatter Refineries) on a limited number of sites. Energy Output powers them, and your homeworld's resource gets a 50% bonus.
-- **Resources for ascension and war:** each tier's ascension rite consumes a stockpile of commodities. Funding Ascension Points burns Antimatter, ships cost Alloys and Antimatter, and fleets burn Helium-3 fuel every turn. Out of fuel, they fight at three-quarters strength.
+- **2,394 dispatches with 7,224 options.** Dispatches replenish every 30 minutes (up to 4 stored; Beta bypass available in Settings). Each option changes Economy, Civil Freedom, Political Freedom, Energy Output, Lumen Income, Stability and Ascension Points, can move a commodity's price, and may queue a follow-up.
+- **Advisors:** by default each option shows the direction of its biggest effects and which advisor backs it (Treasurer, Speaker, Marshal). Exact numbers are a setting.
+- **Non-linear progress:** each Type needs Ascension Points *and* two working projects chosen from that stage (energy, trade, industry, or military). Riots and sieges can damage projects, and they stay out of action until repaired.
+- **Resources on every decision:** each response costs or pays Lumen and commodities, shown on the option. A response you can't afford is locked. If you can't afford any of them, the one you choose goes through as an emergency decree that costs Stability and Political Freedom. Doctrines start with 1,200 to 1,400 Lumen and a stock of their own commodity.
+- **Resource farming & industrial metallurgy:** build and upgrade extractors (Helium-3 Scoops, Dark-Matter Shafts, Alloy Foundries, Antimatter Refineries) and refine raw materials in Metallurgy & Industrial Plants into Cryo-Superconductors, Phase-Locked Cores, Antimatter Drives, and Astral Meta-Alloys.
+- **Resources for ascension and war:** each stage's ascension rite consumes a stockpile of raw and manufactured commodities. Funding Ascension Points burns Antimatter, ships cost Alloys and Antimatter, and fleets burn Helium-3 fuel every turn. Out of fuel, they fight at three-quarters strength.
 - **Comms inbox:** messages that never need an answer. They include Exchange market briefs (buy, sell, hold or wait), news about rival factions, warnings of fleets massing, treasury reports, and intelligence hints about the next dispatch and the resources it may need.
 - **Plays on any screen:** a bottom tab bar on phones, a wider layout on tablets, and on PC a side rail with a two-column council (dispatch plus Comms and store calls).
-- **Lattice market:** Helium-3, Dark-Matter Ore, Stellar-Grade Alloys and Antimatter Cells. It has price charts, a portfolio with profit and loss, slippage on big orders, random events, and prices that dispatches and blockades can move.
+- **Lattice market:** 4 raw commodities and 4 manufactured products. Includes price charts, a portfolio with profit and loss, slippage on big orders, random events, and prices that dispatches and blockades can move.
 - **Gate Conflicts:** Raiders, Lancers and Dreadnoughts in a counter triangle. You can raid, blockade or besiege rival nations, and fleets take time to arrive, so you get warnings. Fights only happen within a power range, and new nations are protected for 15 turns. Six computer rivals per game grow and raid you.
 - **Accounts and saves:** Google sign-in, nations saved in Firestore and one shared market. Without Firebase it runs in guest mode, with saves on the device.
 
-The full design, with formulas, is in the design doc: decisions, founding, projects and combat. Player-versus-player combat needs server-side rules first (see "Before the game has real stakes").
+See [`docs/GAME_GUIDE.md`](docs/GAME_GUIDE.md) for the spoiler-free player reference guide and basic walkthrough (civilization types, classes, resources, dispatches, trading, projects, and fleets).
 
 Lumen is an in-game currency only. It can't be bought, sold or cashed out.
 
@@ -94,7 +94,7 @@ The free Spark plan covers this setup: Auth, Firestore and Hosting, with no Clou
 python3 tools/generate_issues.py
 ```
 
-The generator is seeded, so it rebuilds the same 1,984 dispatches every time. To add content, add scenario families to `tools/arch.py` and run it again.
+The generator is seeded, so it rebuilds the same 2,394 dispatches every time. To add content, add scenario families to `tools/arch.py` and run it again.
 
 ## Credits
 
