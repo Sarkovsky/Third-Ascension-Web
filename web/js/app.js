@@ -77,14 +77,14 @@ function vTitle() {
   return `<section class="title"><div class="row" style="gap:8px"><p class="kicker">The Long Dark Before the Dawn</p><span class="tag beta">BETA</span></div><h1>Third Ascension</h1>
   <p>Lead a starving civilization up the ladder of energy, from one planet to a galaxy. Every decision moves your people, every decision moves the market, and your rivals are watching.</p>
   <div class="row">${n ? `<button class="pri" data-a="continue">Continue ${esc(n.name)}</button>` : ''}
-  <button class="${n ? '' : 'pri'}" data-a="new">New civilization</button><button class="ghost" data-a="codex">Codex</button></div>
+  <button class="${n ? '' : 'pri'}" data-a="new">New civilization</button><button class="ghost" data-a="codex">Codex</button><a class="btn-ghost" href="guide.html">Field Manual</a></div>
   <div style="margin-top:22px">${account()}</div></section>`;
 }
 
 function vLore(mode) {
   const nav = mode === 'intro'
     ? '<div class="row" style="margin-top:16px"><button class="pri" data-a="todoctrine">Choose your doctrine</button><button class="ghost" data-a="title">Back to main menu</button></div>'
-    : `<div class="row">${S.codexFrom === 'game' && S.nation ? '<button class="pri" data-a="continue">Back to game</button><button class="ghost" data-a="title">Main menu</button>' : '<button class="pri" data-a="title">Back to main menu</button>'}</div>`;
+    : `<div class="row">${S.codexFrom === 'game' && S.nation ? '<button class="pri" data-a="continue">Back to game</button><button class="ghost" data-a="title">Main menu</button>' : '<button class="pri" data-a="title">Back to main menu</button>'}<a class="btn-ghost" href="guide.html">Field Manual</a></div>`;
   return `<section class="lore card">${mode === 'intro' ? '<p class="kicker">Introduction</p>' : `<div class="row" style="justify-content:space-between;margin-bottom:10px"><p class="kicker">Codex</p>${nav}</div>`}<h2>The Long Dark Before the Dawn</h2>
   ${LORE.map(([h, ps]) => `<h3>${esc(h)}</h3>${ps.map(p => `<p>${esc(p)}</p>`).join('')}`).join('')}
   ${mode === 'intro' ? nav : ''}</section>${mode !== 'intro' ? `${vHow()}<div class="row" style="margin-top:12px">${nav}</div>` : ''}`;
@@ -128,18 +128,16 @@ function vFounding() {
 /* ---------- HUD + tabs ---------- */
 const DEC_META = {
   vigorous: { label: 'Vigorous', cls: 'up', desc: 'Civic institutions hold public confidence with no Decadence drag.' },
-  strained: { label: 'Drifting', cls: 'c', desc: 'Institutional strain is climbing. Rebuild Civic Trust before hitting 65 Decadence.' },
-  decadent: { label: 'Decadent', cls: 'dn', desc: 'Lumen income −20%, passive AP −35%, combat −15%, foundry fees +25%, bonus yield disabled. Seek a Saving Grace dispatch to recover.' },
+  strained: { label: 'Drifting', cls: 'c', desc: 'Institutional strain is climbing. Rebuild Civic Trust to steady your civilization.' },
+  decadent: { label: 'Decadent', cls: 'dn', desc: 'Lumen income −20%, passive AP −35%, combat −15%, foundry fees +25%, bonus yield disabled. Structural reforms can still restore public trust.' },
   recovered: { label: 'Renewed', cls: 'up', desc: 'Structural reform pulled your civilization back from Decadence. Keep Civic Trust healthy.' },
   permanent: { label: 'Permanent Decadence', cls: 'dn', desc: 'Institutional rot and cynicism have hardened permanently. Third Ascension is sealed.' },
 };
 function decChips(de, exact = true) {
-  if (!de || (!de.trust && !de.dec && !de.fate)) return '';
+  if (!de || (!de.trust && !de.dec)) return '';
   const out = [];
   if (de.trust) out.push(`<span class="chip ${de.trust > 0 ? 'up' : 'dn'}">${exact ? sign(de.trust) : (de.trust > 0 ? '▲' : '▼')} Civic Trust</span>`);
   if (de.dec) out.push(`<span class="chip ${de.dec < 0 ? 'up' : 'dn'}">${exact ? sign(de.dec) : (de.dec > 0 ? '▲' : '▼')} Decadence</span>`);
-  if (exact && de.fate === 'grace') out.push('<span class="chip up">Saving Grace Reform</span>');
-  if (exact && de.fate === 'fatal') out.push('<span class="chip dn">Seals Decline</span>');
   return out.join('');
 }
 
@@ -588,11 +586,8 @@ function vDossier(n) {
   </section>`;
 }
 function vDecadenceCard(n) {
-  const decOn = E.inDecadencePhase(n), meta = DEC_META[n.decState] || DEC_META.vigorous;
-  if (!decOn) {
-    return `<section class="card" style="grid-column:1/-1"><div class="row" style="justify-content:space-between"><h2>Civic Cohesion &amp; Decadence</h2><span class="tag">Unlocks at Type II · 600 AP</span></div>
-    <p class="small mute">In the late mid-game (Type II at 600+ AP) and late game (Type III), <b>Civic Trust</b> and the <b>Decadence Index</b> track institutional health. Short-term indulgence, corruption, rentier stagnation, heavy taxation on a shrinking base, and weak governance push a civilization toward Decadence; transparent institutions, productive craft, and civic cohesion keep it vigorous.</p></section>`;
-  }
+  if (!E.inDecadencePhase(n)) return '';
+  const meta = DEC_META[n.decState] || DEC_META.vigorous;
   return `<section class="card" style="grid-column:1/-1">
     <div class="row" style="justify-content:space-between;margin-bottom:6px">
       <h2>Civic Cohesion &amp; Decadence</h2>
@@ -601,8 +596,6 @@ function vDecadenceCard(n) {
     <p class="${meta.cls === 'dn' ? 'small dn' : 'small'}">${esc(meta.desc)}</p>
     <div class="sbar"><span>Civic Trust</span><div class="bar"><i style="width:${n.civicTrust}%;background:var(--good)"></i></div><span>${Math.round(n.civicTrust)}</span></div>
     <div class="sbar"><span>Decadence Index</span><div class="bar"><i style="width:${n.decadence}%;background:${n.decadence >= 65 ? 'var(--bad)' : n.decadence >= 35 ? '#ffd27a' : 'var(--cold)'}"></i></div><span>${Math.round(n.decadence)}</span></div>
-    ${n.decState === 'decadent' ? `<p class="small dn" style="margin-top:8px">Critical threshold: keep Decadence below 80 and watch for a <b>Saving Grace</b> dispatch (${n.decTurns || 0}/8 extreme turns before permanent ossification).</p>` : ''}
-    <p class="small mute" style="margin-top:8px">Decadence hits at <b>65</b> and turns permanent at <b>92</b> or after prolonged stagnation. To recover: break corruption, build real output over speculation, and pass a painful <b>Saving Grace</b> reform dispatch.</p>
   </section>`;
 }
 function vNation() {
@@ -623,13 +616,12 @@ function vNation() {
   <p class="small mute">Advisors show direction only and who backs each option. Exact numbers make choices easier and less interesting.</p>
   <p style="margin:14px 0 6px"><b>Beta dispatch cooldown</b> <span class="tag beta">BETA</span></p><div class="row"><button data-bypass="0" class="${!pref.bypass ? 'pri' : ''}">30m cooldown (Normal)</button><button data-bypass="1" class="${pref.bypass ? 'pri' : ''}">Bypass (Beta testing)</button></div>
   <p class="small mute">Normally you store up to ${DISPATCH_MAX} dispatches (1 every 30 minutes). Enable Bypass while beta testing to play dispatches without waiting.</p>
-  <div class="row" style="margin-top:12px"><button class="ghost" data-a="codex">Codex</button><button class="ghost" data-a="title">Title screen</button><button data-a="reset" class="${S.confirmReset ? 'pri' : ''}">${S.confirmReset ? 'Tap again to abandon this civilization' : 'Start a new civilization'}</button></div></section></div>`;
+  <div class="row" style="margin-top:12px"><button class="ghost" data-a="codex">Codex</button><a class="btn-ghost" href="guide.html">Field Manual</a><button class="ghost" data-a="title">Title screen</button><button data-a="reset" class="${S.confirmReset ? 'pri' : ''}">${S.confirmReset ? 'Tap again to abandon this civilization' : 'Start a new civilization'}</button></div></section></div>`;
 }
 function vHow() {
   return `<section class="card"><h2>How to play</h2>
   <p>Each turn a dispatch arrives (1 every 30 minutes, up to ${DISPATCH_MAX} stored) with three or four options. Your choice changes six stats and your Ascension Points, can move a commodity's price, and may trigger a follow-up. Stats near 0 or 100 resist change, and Stability settles toward a level set by your Economy and how balanced your freedoms are.</p>
   <p>Lumen Income fills your treasury, Extractors harvest raw commodities, and Metallurgy &amp; Industrial Plants refine raw materials into high-value manufactured products (Cryo-Superconductors, Phase-Locked Cores, Antimatter Drives, and Astral Meta-Alloys) to sell on the Lattice market or fuel advanced works. To climb to the next Type you need Ascension Points, two working projects from your current stage, and the Ascension Rite. The Third Ascension needs ${fmt(ASCENSION_AT)} AP and two Type III projects.</p>
-  <p>As your civilization approaches Type III (600+ AP), <b>Civic Trust</b> and <b>Decadence</b> become active. Short-term indulgence, corruption, stagnation, and eroding trust breed Decadence—slowing income, AP, and industry—until you pass a difficult <b>Saving Grace</b> reform dispatch or fall into Permanent Decadence.</p>
   <p>Rivals start raiding after turn ${PROTECT_TURNS}. Build a Naval Yard to raise Raiders, Lancers and Dreadnoughts: Raiders beat Dreadnoughts, Lancers beat Raiders, Dreadnoughts beat Lancers. Raid rivals for Lumen, blockade them to stop their raids and lift their commodity's price, or besiege them for a share of their production.</p></section>`;
 }
 

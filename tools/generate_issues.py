@@ -96,8 +96,30 @@ for a, t, v, n in plan:
         if comp: vec2[comp[1]] += comp[2]
         pct2 = sc(pct, EM[t])
         fid = issues_by.get((fol, t, v)) if fol else None
-        option_rows.append([f"{iid}-{'ABCD'[i]}", iid, cat, TIERS[t], i+1, ot.format(**S), oc.format(**S),
-                            *vec2, S["comm"] if pct2 else "", pct2 or 0, fid or ""])
+        # Base option resource cost/payout (matching web/js/engine.js optionCost for neutral doctrine)
+        econ, civil, polit, energy, lumen, stab, ap = vec2
+        lm_raw = t * (20 * lumen + 8 * econ - 6 * (max(0, civil) + max(0, polit) + max(0, stab)) - 3 * max(0, ap) / t)
+        lm_cost = math.floor(lm_raw / 5.0 + 0.5) * 5
+        if abs(lm_cost) < 15 * t: lm_cost = -15 * t
+        PROD_BASE = {"Cryo-Superconductors": 460, "Phase-Locked Cores": 720, "Antimatter Drives": 1080, "Astral Meta-Alloys": 1650}
+        res_parts = []
+        if pct2:
+            if S["comm"] in PROD_BASE:
+                u = max(1, min(3 * t, math.ceil((abs(pct2) / 4.0) * (150.0 / PROD_BASE[S["comm"]]) * t)))
+            else:
+                u = math.ceil(abs(pct2) / 4.0) * t
+            res_parts.append(f"{'+' if pct2 < 0 else '-'}{u} {S['comm']}")
+        if energy > 0:
+            res_parts.append(f"-{math.ceil(energy / 3.0) * t} Helium-3")
+        elif energy < 0:
+            res_parts.append(f"+{math.ceil(-energy / 4.0) * t} Helium-3")
+        if cat in ("Military", "Security") and stab > 0:
+            res_parts.append(f"-{2 * t} Stellar-Grade Alloys")
+        if cat == "Science" and ap >= 5:
+            res_parts.append(f"-{t} Antimatter Cells")
+        d_trust, d_dec = (dec[0], dec[1]) if dec is not None else (0, 0)
+        option_rows.append([f"{iid}-{'ABCD'[i]}", iid, key, cat, TIERS[t], i+1, 'ABCD'[i], ot.format(**S), oc.format(**S),
+                            lm_cost, "; ".join(res_parts), *vec2, d_trust, d_dec, fate or "", S["comm"] if pct2 else "", pct2 or 0, fid or ""])
         o = {"x": ot.format(**S), "q": oc.format(**S), "d": vec2}
         if pct2: o["c"] = S["comm"]; o["p"] = pct2
         if fid: o["f"] = fid
@@ -117,6 +139,7 @@ with open(os.path.join(ROOT, "data", "issues.csv"), "w", newline="", encoding="u
     w.writerows(issue_rows)
 with open(os.path.join(ROOT, "data", "options.csv"), "w", newline="", encoding="utf-8") as f:
     w = csv.writer(f)
-    w.writerow(["Option ID","Issue ID","Category","Tier","Option #","Option Text","Consequence"] + ["Δ "+s for s in STAT] + ["Commodity","Commodity Price Δ%","Follow-On Issue ID"])
+    w.writerow(["Option ID","Issue ID","Family","Category","Tier","Option #","Key","Option Text","Consequence",
+                "Base Lumen Δ (Lm)","Base Resource Δ"] + ["Δ "+s for s in STAT] + ["Δ Civic Trust","Δ Decadence","Fate","Commodity","Commodity Price Δ%","Follow-On Issue ID"])
     w.writerows(option_rows)
 print("issues", len(issues), "options", len(option_rows))

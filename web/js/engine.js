@@ -386,7 +386,7 @@ function endTurn(n, rep, r, data) {
         }
       } else if (n.decadence >= DECADENCE_FALL_AT) {
         n.decState = 'decadent'; n.decTurns = 0;
-        rep.events.push('Your civilization has fallen into Decadence! AP gain, Lumen income, industry, and fleet morale suffer. Seek a Saving Grace dispatch to reform.');
+        rep.events.push('Your civilization has fallen into Decadence! AP gain, Lumen income, industry, and fleet morale suffer. Hard institutional reforms may still pull you back from the brink.');
         const sg = ['saving_grace_compact', 'saving_grace_tribunal', 'saving_grace_renewal']
           .map(k => data?.byTier?.[n.tier]?.find(x => x.k === k && !n.recent.includes(x.id))).filter(Boolean);
         if (sg.length && !n.queue.some(q => sg.some(x => x.id === q.id))) {

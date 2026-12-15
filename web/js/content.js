@@ -165,7 +165,6 @@ export const TIPS = [
   'Open Build to farm raw resources and run Metallurgy & Industrial Plants: turning raw ore and alloys into Cryo-Superconductors, Phase Cores, AM Drives and Meta-Alloys multiplies their market value.',
   'To climb a Type you need Ascension Points, two finished projects and the resources for the ascension rite. Check Comms for market briefs and hints about coming dispatches.',
   'Rival nations will start raiding after turn 15. Build a Naval Yard for a fleet, and keep Helium-3 in stock: ships burn it as fuel every turn.',
-  'As you approach Type III (600+ AP), Civic Trust and Decadence emerge. Short-term indulgence, corruption, and weak governance breed Decadence—reform before it turns permanent.',
 ];
 
 /* ---------- projects ---------- */

@@ -21,7 +21,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 button:focus-visible,input:focus-visible{outline:2px solid var(--cold);outline-offset:2px}
 .pri{background:var(--ember);border-color:var(--ember);color:#1a0b03}
 .pri:hover{background:#ff9160}
-.ghost{background:none}
+.ghost,.btn-ghost{background:none}
+.btn-ghost{display:inline-flex;align-items:center;justify-content:center;font:600 16px/1.2 var(--hd);min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);color:var(--ink);text-decoration:none;cursor:pointer}
+.btn-ghost:hover{border-color:#36507a}
 input{font:16px 'IBM Plex Sans',sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#070c16;color:var(--ink);padding:0 12px;width:100%}
 main{max-width:1100px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) 24px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px;backdrop-filter:blur(6px)}

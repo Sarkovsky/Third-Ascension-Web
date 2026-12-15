@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Third Ascension — Illustrated Field Manual</title>
+<meta name="description" content="Illustrated field manual and spoiler-free mechanical reference for Third Ascension: civilization types, doctrines, resources, metallurgy, dispatches, trading, projects, and fleets.">
+<meta name="theme-color" content="#060911">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/guide.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="./">Third Ascension</a>
+    <nav class="nav" aria-label="Manual sections">
+      <a href="#walkthrough">Walkthrough</a>
+      <a href="#civilizations">Civilizations</a>
+      <a href="#resources">Resources</a>
+      <a href="#projects">Projects</a>
+      <a href="#fleets">Fleets</a>
+    </nav>
+    <button type="button" class="btn-print" onclick="window.print()">Save / Print PDF</button>
+  </div>
+</header>
+
+<main class="page">
+
+  <!-- HERO SPREAD -->
+  <section class="hero" aria-labelledby="doc-title">
+    <div class="hero-copy">
+      <p class="kicker">Third Ascension · Field Manual &amp; System Reference</p>
+      <h1 id="doc-title">The Long Dark Before the Dawn</h1>
+      <p class="lead">A complete visual guide to civilization types, doctrine classes, raw and metallurgical resources, dispatches, market trading, major works, and gate fleets.</p>
+      <p class="note"><strong>Spoiler Policy:</strong> This manual presents the opening walkthrough and core mechanical reference tables only. How mid-to-late-game eras unfold, hidden thresholds, follow-up story chains, and winning strategies are left for players and content creators to uncover.</p>
+      <div class="hero-actions no-print">
+        <a class="btn-link" href="./">Launch Game</a>
+        <a class="btn-link" href="#civilizations">Browse Reference Tables</a>
+      </div>
+    </div>
+
+    <figure class="plate hero-plate">
+      <div class="plate-img">
+        <img src="assets/guide/hero_ascension.jpg" alt="Architectural illustration of the Kardashev energy ladder from a planetary cradle through a stellar collector ring to a spiral galaxy" referrerpolicy="no-referrer">
+      </div>
+      <figcaption><strong>Plate I.</strong> The Kardashev Ascent — from Planetary Type I through Stellar Type II toward Galactic Type III command.</figcaption>
+    </figure>
+  </section>
+
+  <!-- 01. BASIC WALKTHROUGH -->
+  <section id="walkthrough">
+    <div class="sec-head">
+      <p class="sec-meta">Section 01 · Getting Started</p>
+      <h2>Basic Walkthrough</h2>
+      <p class="prose">Every run begins immediately after the Accord of Embers. Follow these opening steps to bring your civilization online and read the interface.</p>
+    </div>
+
+    <div class="split-2">
+      <ol class="walk-steps">
+        <li>
+          <span class="step-num">01</span>
+          <div><strong>Choose Founding Mode</strong><span>Select <em>New civilization</em> from the title screen. Sign in with Google for cloud saves and the shared market, or play locally in guest mode.</span></div>
+        </li>
+        <li>
+          <span class="step-num">02</span>
+          <div><strong>Select a Doctrine &amp; Name</strong><span>Pick one of the four founding quadrants across governance (Hub or Web) and focus (Stewardship or Expansion), then name your civilization.</span></div>
+        </li>
+        <li>
+          <span class="step-num">03</span>
+          <div><strong>Claim a Homeworld &amp; Founding Charter</strong><span>Choose which specialized world produces your starting bonus commodity every turn, then answer the three founding questions.</span></div>
+        </li>
+        <li>
+          <span class="step-num">04</span>
+          <div><strong>Resolve Your First Dispatch</strong><span>Open the Council view, inspect option costs and advisor cues, and select a response. Each choice advances the turn, moves markets, and logs outcomes.</span></div>
+        </li>
+        <li>
+          <span class="step-num">05</span>
+          <div><strong>Build &amp; Trade Between Dispatches</strong><span>One dispatch arrives every 30 minutes (up to 4 stored; Beta bypass is available in Nation → Settings). Use recess time on Market, Build, Fleet, and Comms.</span></div>
+        </li>
+      </ol>
+
+      <div>
+        <ul class="list-clean">
+          <li><strong>Council</strong> — <span>Current dispatch, response options, resource costs, advisor hints, and turn outcome reports.</span></li>
+          <li><strong>Comms</strong> — <span>Read-only Exchange market briefs, intelligence hints about upcoming dispatches, rival dispatches, and treasury reports.</span></li>
+          <li><strong>Market</strong> — <span>Price charts, portfolio allocation, P/L ledger, and live buying/selling across all eight raw and manufactured assets.</span></li>
+          <li><strong>Build</strong> — <span>Extractors for raw materials, Metallurgy &amp; Industrial Plants for refined goods, multi-turn Projects, and direct AP funding.</span></li>
+          <li><strong>Fleet</strong> — <span>Ship commissioning, rival sector intelligence, mission staging, and battle reports after building a Naval Yard.</span></li>
+          <li><strong>Nation</strong> — <span>Doctrine compass, stat bars, climb ladder, 5-horizon Stellar Dossier, chronicle, and Settings.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Fig 2: SVG Dispatch Turn Loop -->
+    <figure class="diagram-box">
+      <div class="diagram-pad">
+        <svg viewBox="0 0 960 210" role="img" aria-label="Turn and 30-minute dispatch loop schematic">
+          <defs>
+            <marker id="arr-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#7fd6ff"/>
+            </marker>
+            <marker id="arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff7a3d"/>
+            </marker>
+          </defs>
+          <!-- Boxes -->
+          <rect class="svg-box" x="14" y="34" width="164" height="96" rx="10" fill="#101829" stroke="#243554"/>
+          <text x="96" y="66" text-anchor="middle" fill="#ff7a3d" font-family="IBM Plex Mono,monospace" font-size="12" font-weight="600">01 · DISPATCH READY</text>
+          <text x="96" y="90" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="15" font-weight="600">1 every 30 min</text>
+          <text class="svg-dim" x="96" y="111" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="12">Max 4 queued in reserve</text>
+
+          <line class="svg-line" x1="178" y1="82" x2="206" y2="82" stroke="#7fd6ff" stroke-width="2" marker-end="url(#arr-c)"/>
+
+          <rect class="svg-box" x="212" y="34" width="164" height="96" rx="10" fill="#101829" stroke="#243554"/>
+          <text x="294" y="66" text-anchor="middle" fill="#7fd6ff" font-family="IBM Plex Mono,monospace" font-size="12" font-weight="600">02 · COUNCIL VOTE</text>
+          <text x="294" y="90" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="15" font-weight="600">Pick Option A–D</text>
+          <text class="svg-dim" x="294" y="111" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="12">Pays or gains Lumen &amp; stock</text>
+
+          <line class="svg-line" x1="376" y1="82" x2="404" y2="82" stroke="#7fd6ff" stroke-width="2" marker-end="url(#arr-c)"/>
+
+          <rect class="svg-box" x="410" y="34" width="164" height="96" rx="10" fill="#101829" stroke="#243554"/>
+          <text x="492" y="66" text-anchor="middle" fill="#7fd6ff" font-family="IBM Plex Mono,monospace" font-size="12" font-weight="600">03 · NATION UPDATE</text>
+          <text x="492" y="90" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="15" font-weight="600">Stats, Yield &amp; AP</text>
+          <text class="svg-dim" x="492" y="111" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="12">Extractors, plants, upkeep</text>
+
+          <line class="svg-line" x1="574" y1="82" x2="602" y2="82" stroke="#7fd6ff" stroke-width="2" marker-end="url(#arr-c)"/>
+
+          <rect class="svg-box" x="608" y="34" width="164" height="96" rx="10" fill="#101829" stroke="#243554"/>
+          <text x="690" y="66" text-anchor="middle" fill="#7fd6ff" font-family="IBM Plex Mono,monospace" font-size="12" font-weight="600">04 · EXCHANGE &amp; WIRE</text>
+          <text x="690" y="90" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="15" font-weight="600">Shocks &amp; Comms</text>
+          <text class="svg-dim" x="690" y="111" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="12">Prices shift · briefs post</text>
+
+          <line class="svg-line" x1="772" y1="82" x2="798" y2="82" stroke="#ff7a3d" stroke-width="2" marker-end="url(#arr-a)"/>
+
+          <rect class="svg-box" x="804" y="34" width="142" height="96" rx="10" fill="#101829" stroke="#ff7a3d"/>
+          <text x="875" y="66" text-anchor="middle" fill="#ff7a3d" font-family="IBM Plex Mono,monospace" font-size="12" font-weight="600">05 · RECESS</text>
+          <text x="875" y="90" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="15" font-weight="600">Trade &amp; Build</text>
+          <text class="svg-dim" x="875" y="111" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="12">Market, Plants, Fleet</text>
+
+          <!-- Return arc -->
+          <path class="svg-line" d="M 875 130 L 875 174 L 96 174 L 96 136" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arr-a)"/>
+          <text class="svg-dim" x="485" y="165" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Next dispatch opens on recharge (or immediately when queued / bypassed)</text>
+        </svg>
+      </div>
+      <figcaption><strong>Fig. 1.</strong> Standard turn cadence. Market, metallurgy, extractor construction, and fleet planning remain active during Council recess.</figcaption>
+    </figure>
+  </section>
+
+  <!-- 02. CIVILIZATIONS: TYPES, DOCTRINES, HOMEWORLDS & METRICS -->
+  <section id="civilizations">
+    <div class="sec-head">
+      <p class="sec-meta">Section 02 · Civilization Architecture</p>
+      <h2>Civilization Types, Doctrines &amp; Homeworlds</h2>
+      <p class="prose">Every civilization climbs the Kardashev energy ladder while its institutions drift across a two-axis political and economic compass.</p>
+    </div>
+
+    <h3>A. Energy Ladder (Civilization Types)</h3>
+    <!-- Fig 2: SVG Energy Ladder -->
+    <figure class="diagram-box">
+      <div class="diagram-pad">
+        <svg viewBox="0 0 960 190" role="img" aria-label="Energy ladder progression from Type I to Third Ascension">
+          <defs>
+            <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#ffd27a"/>
+            </marker>
+          </defs>
+          <!-- Baseline rail -->
+          <line class="svg-line" x1="70" y1="95" x2="885" y2="95" stroke="#243554" stroke-width="3"/>
+
+          <!-- Nodes -->
+          <rect class="svg-box" x="24" y="34" width="184" height="122" rx="10" fill="#101829" stroke="#7fd6ff"/>
+          <text x="116" y="60" text-anchor="middle" fill="#7fd6ff" font-family="IBM Plex Mono,monospace" font-size="12" font-weight="600">STAGE 1 · START</text>
+          <text x="116" y="84" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="18" font-weight="700">Type I</text>
+          <text class="svg-dim" x="116" y="106" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="13">Planetary Cradle</text>
+          <text class="svg-dim" x="116" y="132" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">0 AP · 4 extractor slots</text>
+
+          <line x1="208" y1="95" x2="246" y2="95" stroke="#ffd27a" stroke-width="2" marker-end="url(#arr-g)"/>
+
+          <rect class="svg-box" x="252" y="34" width="194" height="122" rx="10" fill="#101829" stroke="#ff7a3d"/>
+          <text x="349" y="60" text-anchor="middle" fill="#ff7a3d" font-family="IBM Plex Mono,monospace" font-size="12" font-weight="600">STAGE 2 · STELLAR</text>
+          <text x="349" y="84" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="18" font-weight="700">Type II</text>
+          <text class="svg-dim" x="349" y="106" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="13">300 AP (255 AP Forge)</text>
+          <text class="svg-dim" x="349" y="132" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">2 Type I projects + Rite</text>
+
+          <line x1="446" y1="95" x2="484" y2="95" stroke="#ffd27a" stroke-width="2" marker-end="url(#arr-g)"/>
+
+          <rect class="svg-box" x="490" y="34" width="194" height="122" rx="10" fill="#101829" stroke="#d9a7ff"/>
+          <text x="587" y="60" text-anchor="middle" fill="#d9a7ff" font-family="IBM Plex Mono,monospace" font-size="12" font-weight="600">STAGE 3 · GALACTIC</text>
+          <text x="587" y="84" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="18" font-weight="700">Type III</text>
+          <text class="svg-dim" x="587" y="106" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="13">1,200 AP</text>
+          <text class="svg-dim" x="587" y="132" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">2 Type II projects + Rite</text>
+
+          <line x1="684" y1="95" x2="722" y2="95" stroke="#ffd27a" stroke-width="2" marker-end="url(#arr-g)"/>
+
+          <rect class="svg-box" x="728" y="34" width="208" height="122" rx="10" fill="#141322" stroke="#ffd27a"/>
+          <text x="832" y="60" text-anchor="middle" fill="#ffd27a" font-family="IBM Plex Mono,monospace" font-size="12" font-weight="600">CULMINATION</text>
+          <text x="832" y="84" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="18" font-weight="700">Third Ascension</text>
+          <text class="svg-dim" x="832" y="106" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="13">3,000 AP</text>
+          <text class="svg-dim" x="832" y="132" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">2 Type III projects + Rite</text>
+        </svg>
+      </div>
+      <figcaption><strong>Fig. 2.</strong> Civilization Type gates. Each stage unlocks broader dispatches, higher extractor caps (4 / 6 / 8 sites), and new industrial tiers.</figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Advancement</th><th>Ascension Rite Required</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Type I → Type II</strong></td><td class="mono">30 He-3 · 20 Alloys</td></tr>
+          <tr><td><strong>Type II → Type III</strong></td><td class="mono">60 He-3 · 30 DM Ore · 40 Alloys · 25 Antimatter · 4 Cryo-Cond · 3 Phase Cores</td></tr>
+          <tr><td><strong>Type III → Third Ascension</strong></td><td class="mono">100 He-3 · 100 DM Ore · 100 Alloys · 100 Antimatter · 8 Cryo-Cond · 6 Phase Cores · 4 AM Drives · 3 Meta-Alloys</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>B. Civilization Classes (Doctrines)</h3>
+    <div class="split-media" style="margin-top:16px">
+      <figure class="plate">
+        <div class="plate-img">
+          <img src="assets/guide/doctrines_emblems.jpg" alt="Four carved faction emblems: Vigil watchtower crest, Forge anvil crest, Commons civic laurel ring, and Wayfare jump-gate compass" referrerpolicy="no-referrer">
+        </div>
+        <figcaption><strong>Plate II.</strong> Emblems of the Four Founding Doctrines — Vigil (top left), Forge (top right), Commons (bottom left), and Wayfare (bottom right).</figcaption>
+      </figure>
+
+      <!-- Fig 3: Two-Axis Doctrine Compass SVG -->
+      <figure class="diagram-box" style="margin:0">
+        <div class="diagram-pad">
+          <svg viewBox="0 0 420 340" role="img" aria-label="Doctrine Compass showing Hub vs Web and Stewardship vs Expansion">
+            <rect class="svg-box" x="20" y="18" width="380" height="304" rx="10" fill="#0d1423" stroke="#243554"/>
+            <line class="svg-line" x1="210" y1="30" x2="210" y2="310" stroke="#293a59" stroke-width="1.5"/>
+            <line class="svg-line" x1="34" y1="170" x2="386" y2="170" stroke="#293a59" stroke-width="1.5"/>
+            <!-- Center Concord zone -->
+            <rect x="166" y="130" width="88" height="80" rx="6" fill="#e8e2d014" stroke="#e8e2d066" stroke-dasharray="4 3"/>
+            <text x="210" y="174" text-anchor="middle" fill="#e8e2d0" font-family="Chakra Petch,sans-serif" font-size="13" font-weight="600">THE CONCORD</text>
+            <text class="svg-dim" x="210" y="191" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="10">Balanced center</text>
+
+            <!-- Axis Labels -->
+            <text x="210" y="42" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">HUB (Centralized Authority)</text>
+            <text x="210" y="305" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">WEB (Distributed Freedoms)</text>
+            <text x="42" y="162" text-anchor="start" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">STEWARDSHIP</text>
+            <text x="378" y="162" text-anchor="end" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">EXPANSION</text>
+
+            <!-- Quadrants -->
+            <text x="112" y="88" text-anchor="middle" fill="#7fd6ff" font-family="Chakra Petch,sans-serif" font-size="16" font-weight="700">The Vigil</text>
+            <text class="svg-dim" x="112" y="106" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="11">Reserve &amp; discipline</text>
+
+            <text x="308" y="88" text-anchor="middle" fill="#ff7a3d" font-family="Chakra Petch,sans-serif" font-size="16" font-weight="700">The Forge</text>
+            <text class="svg-dim" x="308" y="106" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="11">Megastructures &amp; output</text>
+
+            <text x="112" y="250" text-anchor="middle" fill="#8be09a" font-family="Chakra Petch,sans-serif" font-size="16" font-weight="700">The Commons</text>
+            <text class="svg-dim" x="112" y="268" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="11">Civic research &amp; equity</text>
+
+            <text x="308" y="250" text-anchor="middle" fill="#d9a7ff" font-family="Chakra Petch,sans-serif" font-size="16" font-weight="700">The Wayfare</text>
+            <text class="svg-dim" x="308" y="268" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Sans,sans-serif" font-size="11">Open trade &amp; frontier</text>
+          </svg>
+        </div>
+        <figcaption><strong>Fig. 3.</strong> Doctrine Compass. Sustained stat shifts move your active doctrine across quadrants.</figcaption>
+      </figure>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Doctrine</th><th>Axes</th><th>Opening Treasury &amp; Stores</th><th>Active Perk</th><th>Structural Weakness</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="c-vigil">The Vigil</td><td>Hub · Stewardship</td>
+            <td class="mono">1,250 Lm · 18 He-3 · 6 DM Ore · 8 Alloys · 4 Anti</td>
+            <td>Energy losses hit at half strength.</td>
+            <td>Ascension Points gain 20% slower.</td>
+          </tr>
+          <tr>
+            <td class="c-forge">The Forge</td><td>Hub · Expansion</td>
+            <td class="mono">1,300 Lm · 8 He-3 · 6 DM Ore · 20 Alloys · 4 Anti</td>
+            <td>Megastructures −20% Lumen; Type II unlocks 15% sooner; Dreadnought Lumen cost −20%.</td>
+            <td>Stability losses hit 25% harder.</td>
+          </tr>
+          <tr>
+            <td class="c-commons">The Commons</td><td>Web · Stewardship</td>
+            <td class="mono">1,200 Lm · 8 He-3 · 6 DM Ore · 8 Alloys · 15 Anti</td>
+            <td>Freedom-widening reforms add +2 Stability; Science dispatches yield +3 AP.</td>
+            <td>Lumen income per turn is 10% lower.</td>
+          </tr>
+          <tr>
+            <td class="c-wayfare">The Wayfare</td><td>Web · Expansion</td>
+            <td class="mono">1,400 Lm · 8 He-3 · 16 DM Ore · 6 Alloys · 4 Anti</td>
+            <td>Market fee drops to 0.5%; Colonization dispatches pay bonus Lumen; Raider Lumen cost −20%.</td>
+            <td>Stability swings 30% wider.</td>
+          </tr>
+          <tr>
+            <td class="c-concord">The Concord</td><td>Center · Center</td>
+            <td class="mono">Adopted dynamically when centered</td>
+            <td>Balanced middle path with no specialized bias.</td>
+            <td>No doctrine specialization perk.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>C. Homeworlds &amp; Core Nation Stats</h3>
+    <div class="split-2">
+      <div class="table-wrap" style="margin:0">
+        <table>
+          <thead><tr><th>Homeworld</th><th>Specialty (+50% Output)</th><th>Founding Bonus</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Gas-Giant Moon</strong></td><td>Helium-3</td><td class="mono">+5 Energy Output</td></tr>
+            <tr><td><strong>Shattered Belt</strong></td><td>Dark-Matter Ore</td><td class="mono">+5 Economy</td></tr>
+            <tr><td><strong>Forge Ring</strong></td><td>Stellar-Grade Alloys</td><td class="mono">+5 Stability</td></tr>
+            <tr><td><strong>Refinery Moon</strong></td><td>Antimatter Cells</td><td class="mono">+5 Lumen Inc, −3 Stab</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <ul class="list-clean">
+        <li><strong>Economy (0–100):</strong> <span>Commercial &amp; industrial capacity; anchors long-run Stability.</span></li>
+        <li><strong>Civil &amp; Political Freedom (0–100):</strong> <span>Citizen liberty and institutional checks; balance affects Stability and Doctrine drift.</span></li>
+        <li><strong>Energy Output (0–100):</strong> <span>Powers Extractors (1 power per 4 Energy) and generates passive AP each turn.</span></li>
+        <li><strong>Lumen Income (0–100):</strong> <span>Drives recurring Lumen revenue before fleet upkeep.</span></li>
+        <li><strong>Stability (0–100):</strong> <span>Public order, fleet combat morale, and domestic continuity.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 03. RESOURCES, METALLURGY & TRADING -->
+  <section id="resources">
+    <div class="sec-head">
+      <p class="sec-meta">Section 03 · Economy, Extraction &amp; Exchange</p>
+      <h2>Resources, Metallurgy &amp; Lattice Trading</h2>
+      <p class="prose"><strong>Lumen (Lm)</strong> is the in-game currency backed by energy. Raw resources are harvested by Extractors and refined inside Metallurgy &amp; Industrial Plants into high-value manufactured components.</p>
+    </div>
+
+    <div class="split-media">
+      <figure class="plate">
+        <div class="plate-img">
+          <img src="assets/guide/metallurgy_refinery.jpg" alt="Isometric cutaway of an orbital cryogenic metallurgy foundry and phase containment crucible" referrerpolicy="no-referrer">
+        </div>
+        <figcaption><strong>Plate III.</strong> Cutaway view of an orbital Cryo-Metallurgy Foundry and magnetic containment core.</figcaption>
+      </figure>
+
+      <!-- Fig 4: Extraction & Refining Supply Tree SVG -->
+      <figure class="diagram-box" style="margin:0">
+        <div class="diagram-pad">
+          <svg viewBox="0 0 460 340" role="img" aria-label="Resource extraction and metallurgy supply tree">
+            <defs>
+              <marker id="arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7fd6ff"/>
+              </marker>
+            </defs>
+            <text x="72" y="24" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">RAW EXTRACTORS</text>
+            <text x="235" y="24" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">INDUSTRIAL PLANTS</text>
+            <text x="394" y="24" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">PRODUCTS</text>
+
+            <!-- Raw column -->
+            <rect class="svg-box" x="12" y="42" width="120" height="52" rx="8" fill="#101829" stroke="#7fd6ff"/>
+            <text x="72" y="64" text-anchor="middle" fill="#7fd6ff" font-family="Chakra Petch,sans-serif" font-size="14" font-weight="600">Helium-3</text>
+            <text class="svg-dim" x="72" y="82" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Base 120 Lm</text>
+
+            <rect class="svg-box" x="12" y="114" width="120" height="52" rx="8" fill="#101829" stroke="#ffb36b"/>
+            <text x="72" y="136" text-anchor="middle" fill="#ffb36b" font-family="Chakra Petch,sans-serif" font-size="14" font-weight="600">Alloys</text>
+            <text class="svg-dim" x="72" y="154" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Base 90 Lm</text>
+
+            <rect class="svg-box" x="12" y="186" width="120" height="52" rx="8" fill="#101829" stroke="#b49cff"/>
+            <text x="72" y="208" text-anchor="middle" fill="#b49cff" font-family="Chakra Petch,sans-serif" font-size="14" font-weight="600">DM Ore</text>
+            <text class="svg-dim" x="72" y="226" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Base 180 Lm</text>
+
+            <rect class="svg-box" x="12" y="258" width="120" height="52" rx="8" fill="#101829" stroke="#ff6f8f"/>
+            <text x="72" y="280" text-anchor="middle" fill="#ff6f8f" font-family="Chakra Petch,sans-serif" font-size="14" font-weight="600">Antimatter</text>
+            <text class="svg-dim" x="72" y="298" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Base 260 Lm</text>
+
+            <!-- Plants column -->
+            <rect class="svg-box" x="172" y="46" width="126" height="48" rx="8" fill="#101829" stroke="#5eead4"/>
+            <text x="235" y="67" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="13" font-weight="600">Cryo Foundry</text>
+            <text class="svg-dim" x="235" y="84" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="10">Type I · +Lm fee</text>
+
+            <rect class="svg-box" x="172" y="120" width="126" height="48" rx="8" fill="#101829" stroke="#d8b4fe"/>
+            <text x="235" y="141" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="13" font-weight="600">Phase Forge</text>
+            <text class="svg-dim" x="235" y="158" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="10">Type I · +Lm fee</text>
+
+            <rect class="svg-box" x="172" y="194" width="126" height="48" rx="8" fill="#101829" stroke="#fda4af"/>
+            <text x="235" y="215" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="13" font-weight="600">AM Works</text>
+            <text class="svg-dim" x="235" y="232" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="10">Type II · +Lm fee</text>
+
+            <rect class="svg-box" x="172" y="266" width="126" height="48" rx="8" fill="#101829" stroke="#fde047"/>
+            <text x="235" y="287" text-anchor="middle" fill="#e4ebf5" font-family="Chakra Petch,sans-serif" font-size="13" font-weight="600">Transmuter</text>
+            <text class="svg-dim" x="235" y="304" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="10">Type II · apex forge</text>
+
+            <!-- Products column -->
+            <rect class="svg-box" x="338" y="46" width="110" height="48" rx="8" fill="#101829" stroke="#5eead4"/>
+            <text x="393" y="67" text-anchor="middle" fill="#5eead4" font-family="Chakra Petch,sans-serif" font-size="13" font-weight="600">Cryo-Cond</text>
+            <text class="svg-dim" x="393" y="84" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Base 460 Lm</text>
+
+            <rect class="svg-box" x="338" y="120" width="110" height="48" rx="8" fill="#101829" stroke="#d8b4fe"/>
+            <text x="393" y="141" text-anchor="middle" fill="#d8b4fe" font-family="Chakra Petch,sans-serif" font-size="13" font-weight="600">Phase Cores</text>
+            <text class="svg-dim" x="393" y="158" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Base 720 Lm</text>
+
+            <rect class="svg-box" x="338" y="194" width="110" height="48" rx="8" fill="#101829" stroke="#fda4af"/>
+            <text x="393" y="215" text-anchor="middle" fill="#fda4af" font-family="Chakra Petch,sans-serif" font-size="13" font-weight="600">AM Drives</text>
+            <text class="svg-dim" x="393" y="232" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Base 1,080 Lm</text>
+
+            <rect class="svg-box" x="338" y="266" width="110" height="48" rx="8" fill="#101829" stroke="#fde047"/>
+            <text x="393" y="287" text-anchor="middle" fill="#fde047" font-family="Chakra Petch,sans-serif" font-size="13" font-weight="600">Meta-Alloys</text>
+            <text class="svg-dim" x="393" y="304" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Base 1,650 Lm</text>
+
+            <!-- Connectors -->
+            <path d="M 132 68 L 168 68" stroke="#5eead4" stroke-width="1.4" marker-end="url(#arr-r)"/>
+            <path d="M 132 134 L 168 74" stroke="#5eead4" stroke-width="1.2" opacity="0.7"/>
+            <path d="M 132 142 L 168 142" stroke="#d8b4fe" stroke-width="1.4" marker-end="url(#arr-r)"/>
+            <path d="M 132 206 L 168 148" stroke="#d8b4fe" stroke-width="1.2" opacity="0.7"/>
+            <path d="M 132 148 L 168 214" stroke="#fda4af" stroke-width="1.1" opacity="0.55"/>
+            <path d="M 132 282 L 168 220" stroke="#fda4af" stroke-width="1.4" marker-end="url(#arr-r)"/>
+            <path d="M 132 292 L 168 292" stroke="#fde047" stroke-width="1.4" marker-end="url(#arr-r)"/>
+
+            <path d="M 298 70 L 334 70" stroke="#5eead4" stroke-width="1.5" marker-end="url(#arr-r)"/>
+            <path d="M 298 144 L 334 144" stroke="#d8b4fe" stroke-width="1.5" marker-end="url(#arr-r)"/>
+            <path d="M 298 218 L 334 218" stroke="#fda4af" stroke-width="1.5" marker-end="url(#arr-r)"/>
+            <path d="M 298 290 L 334 290" stroke="#fde047" stroke-width="1.5" marker-end="url(#arr-r)"/>
+          </svg>
+        </div>
+        <figcaption><strong>Fig. 4.</strong> Resource flow from raw Extraction into Industrial Metallurgy. Transmutation Crucibles combine Type I products with Antimatter.</figcaption>
+      </figure>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Product</th><th>Facility &amp; Unlock</th><th>Facility Build Cost</th><th>Crafting Recipe (per 1 unit)</th><th class="num">Base Price</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Cryo-Superconductors</strong></td><td>Cryo-Metallurgy Foundry · Type I</td><td class="mono">550 Lm, 6 Alloys, 4 He-3</td><td class="mono">2 Alloys + 1 He-3 + 40 Lm</td><td class="num">460 Lm</td></tr>
+          <tr><td><strong>Phase-Locked Cores</strong></td><td>Phase Containment Forge · Type I</td><td class="mono">750 Lm, 8 Alloys, 4 DM Ore</td><td class="mono">2 Alloys + 2 DM Ore + 60 Lm</td><td class="num">720 Lm</td></tr>
+          <tr><td><strong>Antimatter Drives</strong></td><td>Antimatter Propulsion Works · Type II</td><td class="mono">1,600 Lm, 14 Alloys, 4 Anti, 2 Cryo-Cond</td><td class="mono">3 Alloys + 2 Anti + 1 He-3 + 80 Lm</td><td class="num">1,080 Lm</td></tr>
+          <tr><td><strong>Astral Meta-Alloys</strong></td><td>Transmutation Crucible · Type II</td><td class="mono">2,400 Lm, 3 Cryo-Cond, 2 Phase Cores, 4 Anti</td><td class="mono">1 Cryo-Cond + 1 Phase Core + 1 Anti + 90 Lm</td><td class="num">1,650 Lm</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="split-2">
+      <div>
+        <h3>Dispatches &amp; Advisors</h3>
+        <p class="prose-dim">Each dispatch offers 3–4 responses with explicit Lumen or resource requirements. Unaffordable choices stay locked unless <em>every</em> option is beyond reach—in which case choosing forces an <strong>Emergency Decree</strong> using what you hold while costing Stability and Political Freedom.</p>
+        <p class="prose-dim">Three Council advisors—<strong>Treasurer</strong>, <strong>Speaker</strong>, and <strong>Marshal</strong>—highlight preferred options in default Advisors mode. Exact numbers or blind play can be selected in Settings.</p>
+      </div>
+      <div>
+        <h3>Lattice Market Mechanics</h3>
+        <p class="prose-dim">All eight raw commodities and manufactured products trade on the Exchange. Standard market fees are <strong>2.0%</strong> (lowered by The Wayfare or Gate Exchange), and large orders incur price slippage—refined products carry thinner liquidity than raw goods.</p>
+        <p class="prose-dim">Guest saves trade on a local Exchange; signed-in accounts connect to the shared multiplayer market.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04. PROJECTS & DIRECT FUNDING -->
+  <section id="projects">
+    <div class="sec-head">
+      <p class="sec-meta">Section 04 · National Infrastructure</p>
+      <h2>Projects &amp; Direct Ascension Funding</h2>
+      <p class="prose">Only one project builds at a time. Climbing each Type requires <strong>2 working projects</strong> from the current stage. Damaged projects pause their bonuses until repaired (at 40% of their Lumen build cost).</p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Stage</th><th>Project</th><th>Build Cost</th><th class="num">Turns</th><th>Standing Effect</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Type I</td><td><strong>Orbital Mirror Array</strong></td><td class="mono">1,200 Lm, 15 Alloys</td><td class="num">4</td><td>+8 Energy once, +1 AP/turn</td></tr>
+          <tr><td>Type I</td><td><strong>Gate Exchange</strong></td><td class="mono">1,000 Lm, 10 DM Ore</td><td class="num">3</td><td>Market fee −0.5%, +1 homeworld production</td></tr>
+          <tr><td>Type I</td><td><strong>Metallurgical Guildhouse</strong></td><td class="mono">1,100 Lm, 16 Alloys, 6 He-3</td><td class="num">3</td><td>Manufacturing fees −20%, +1 AP/turn</td></tr>
+          <tr><td>Type I</td><td><strong>Naval Yard</strong></td><td class="mono">1,200 Lm, 20 Alloys</td><td class="num">4</td><td>Unlocks fleet commissioning &amp; missions</td></tr>
+          <tr><td>Type I</td><td><strong>Planetary Shield</strong></td><td class="mono">1,400 Lm, 10 Alloys, 6 Anti</td><td class="num">4</td><td>Home fleet defence +30%</td></tr>
+          <tr><td>Type I</td><td><strong>Deep Archive</strong></td><td class="mono">900 Lm, 8 He-3</td><td class="num">3</td><td>+3 AP/turn</td></tr>
+
+          <tr><td>Type II</td><td><strong>Stellar Collector Swarm</strong></td><td class="mono">3,000 Lm, 30 Alloys</td><td class="num">6</td><td>+12 Energy once, +4 AP/turn</td></tr>
+          <tr><td>Type II</td><td><strong>Antimatter Foundry</strong></td><td class="mono">2,600 Lm, 15 Anti</td><td class="num">5</td><td>+2 homeworld production, Lumen income +15%</td></tr>
+          <tr><td>Type II</td><td><strong>Orbital Super-Forge</strong></td><td class="mono">2,800 Lm, 3 Cryo-Cond, 2 Phase Cores</td><td class="num">5</td><td>+2 production, +15% industrial yield, +3 AP/turn</td></tr>
+          <tr><td>Type II</td><td><strong>Relay Hub</strong></td><td class="mono">2,300 Lm, 20 DM Ore</td><td class="num">5</td><td>Fleets arrive 1 turn sooner, raid loot +25%</td></tr>
+          <tr><td>Type II</td><td><strong>Fleet Command</strong></td><td class="mono">2,700 Lm, 25 Alloys, 8 Anti</td><td class="num">5</td><td>Attack +20%, fleet cap +50%, unlocks Sieges</td></tr>
+          <tr><td>Type II</td><td><strong>Consensus Engine</strong></td><td class="mono">2,100 Lm, 12 He-3</td><td class="num">4</td><td>Stability settles twice as fast, +3 AP/turn</td></tr>
+
+          <tr><td>Type III</td><td><strong>Keystone Gate</strong></td><td class="mono">8,000 Lm, 60 DM Ore</td><td class="num">8</td><td>+12 AP/turn</td></tr>
+          <tr><td>Type III</td><td><strong>Galactic Grid</strong></td><td class="mono">7,000 Lm, 45 He-3</td><td class="num">7</td><td>+15 Energy once, Lumen income +25%</td></tr>
+          <tr><td>Type III</td><td><strong>Transmutation Nexus</strong></td><td class="mono">7,500 Lm, 3 AM Drives, 2 Meta-Alloys</td><td class="num">7</td><td>Income +20%, +25% industrial yield, +10 AP/turn</td></tr>
+          <tr><td>Type III</td><td><strong>Matrioshka Archive</strong></td><td class="mono">6,500 Lm, 30 Anti</td><td class="num">7</td><td>+10 AP/turn</td></tr>
+          <tr><td>Type III</td><td><strong>Hegemony Fleet</strong></td><td class="mono">7,000 Lm, 60 Alloys, 22 Anti</td><td class="num">7</td><td>Fleet attack +30%, defence +30%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="prose-dim"><strong>Fund the Ascension:</strong> Excess treasury Lumen and Antimatter Cells can be converted directly into +10 AP or +50 AP bundles inside Build → Projects (scaling with your current Civilization Type).</p>
+  </section>
+
+  <!-- 05. FLEETS & GATE CONFLICTS -->
+  <section id="fleets">
+    <div class="sec-head">
+      <p class="sec-meta">Section 05 · Gate Conflicts</p>
+      <h2>Warship Classes &amp; Fleet Operations</h2>
+      <p class="prose">Once you build a <strong>Naval Yard</strong>, you can field Raiders, Lancers, and Dreadnoughts across a strict three-way counter triangle while guarding your home sectors against six rival polities.</p>
+    </div>
+
+    <div class="split-media">
+      <figure class="plate">
+        <div class="plate-img">
+          <img src="assets/guide/fleet_vessels.jpg" alt="Technical profile elevations of the Raider corvette, Lancer cruiser, and Dreadnought battleship" referrerpolicy="no-referrer">
+        </div>
+        <figcaption><strong>Plate IV.</strong> Fleet silhouette profiles at scale — Raider (top), Lancer (middle), and Dreadnought (bottom).</figcaption>
+      </figure>
+
+      <!-- Fig 5: Counter Triangle SVG -->
+      <figure class="diagram-box" style="margin:0">
+        <div class="diagram-pad">
+          <svg viewBox="0 0 420 310" role="img" aria-label="Ship class combat counter triangle">
+            <defs>
+              <marker id="arr-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff7a3d"/>
+              </marker>
+            </defs>
+            <!-- Top: Raider -->
+            <rect class="svg-box" x="145" y="18" width="130" height="58" rx="8" fill="#101829" stroke="#7fd6ff"/>
+            <text x="210" y="44" text-anchor="middle" fill="#7fd6ff" font-family="Chakra Petch,sans-serif" font-size="16" font-weight="700">RAIDER</text>
+            <text class="svg-dim" x="210" y="62" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Atk 4 · Hull 10</text>
+
+            <!-- Bottom Right: Dreadnought -->
+            <rect class="svg-box" x="256" y="196" width="144" height="58" rx="8" fill="#101829" stroke="#ff7a3d"/>
+            <text x="328" y="222" text-anchor="middle" fill="#ff7a3d" font-family="Chakra Petch,sans-serif" font-size="16" font-weight="700">DREADNOUGHT</text>
+            <text class="svg-dim" x="328" y="240" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Atk 18 · Hull 60</text>
+
+            <!-- Bottom Left: Lancer -->
+            <rect class="svg-box" x="20" y="196" width="144" height="58" rx="8" fill="#101829" stroke="#8be09a"/>
+            <text x="92" y="222" text-anchor="middle" fill="#8be09a" font-family="Chakra Petch,sans-serif" font-size="16" font-weight="700">LANCER</text>
+            <text class="svg-dim" x="92" y="240" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">Atk 7 · Hull 16</text>
+
+            <!-- Counter arrows: Raider -> Dreadnought -> Lancer -> Raider -->
+            <path d="M 248 76 L 318 190" stroke="#ff7a3d" stroke-width="2" marker-end="url(#arr-w)"/>
+            <text x="310" y="128" text-anchor="middle" fill="#ffd27a" font-family="IBM Plex Mono,monospace" font-size="11">beats (+50%)</text>
+
+            <path d="M 256 225 L 170 225" stroke="#ff7a3d" stroke-width="2" marker-end="url(#arr-w)"/>
+            <text x="213" y="214" text-anchor="middle" fill="#ffd27a" font-family="IBM Plex Mono,monospace" font-size="11">beats (+50%)</text>
+
+            <path d="M 102 196 L 170 82" stroke="#ff7a3d" stroke-width="2" marker-end="url(#arr-w)"/>
+            <text x="108" y="128" text-anchor="middle" fill="#ffd27a" font-family="IBM Plex Mono,monospace" font-size="11">beats (+50%)</text>
+
+            <!-- Bottom engagement note -->
+            <text class="svg-dim" x="210" y="290" text-anchor="middle" fill="#95a4bd" font-family="IBM Plex Mono,monospace" font-size="11">15-Turn Founding Protection · Engagement Range: 50%–200% Power</text>
+          </svg>
+        </div>
+        <figcaption><strong>Fig. 5.</strong> Three-class combat counter loop and engagement rules. Countered classes deal 75% base damage.</figcaption>
+      </figure>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Ship Class</th><th>Build Cost</th><th class="num">Atk</th><th class="num">Hull</th><th class="num">Upkeep / Turn</th><th>Strong Against</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Raider</strong></td><td class="mono">60 Lm, 1 Alloy (48 Lm Wayfare)</td><td class="num">4</td><td class="num">10</td><td class="num">1 Lm</td><td>Dreadnought</td></tr>
+          <tr><td><strong>Lancer</strong></td><td class="mono">110 Lm, 2 Alloys, 1 Anti</td><td class="num">7</td><td class="num">16</td><td class="num">2 Lm</td><td>Raider</td></tr>
+          <tr><td><strong>Dreadnought</strong></td><td class="mono">260 Lm, 6 Alloys, 2 Anti (208 Lm Forge)</td><td class="num">18</td><td class="num">60</td><td class="num">6 Lm</td><td>Lancer</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="split-2">
+      <ul class="list-clean">
+        <li><strong>Raid:</strong> <span>Steals part of a target rival's treasury and primary commodity reserve.</span></li>
+        <li><strong>Blockade:</strong> <span>Halts rival raids for 6 turns and pushes their commodity price up 8%.</span></li>
+        <li><strong>Siege:</strong> <span><em>Requires Type II + Fleet Command.</em> Cripples rival warships and extracts production for 6 turns.</span></li>
+      </ul>
+      <ul class="list-clean">
+        <li><strong>Home Guard:</strong> <span>Always defends your capital sectors and never suffers permanent loss.</span></li>
+        <li><strong>Helium-3 Fuel:</strong> <span>Active ships consume 1 He-3 per 8 ships each turn (plus launch fuel); empty reserves cut combat strength by 25%.</span></li>
+        <li><strong>Stellar Dossier:</strong> <span>Your 5-horizon galactic map in the Nation tab charts your sector reach as your civilization advances.</span></li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<footer class="doc-footer">
+  <span>Third Ascension · Illustrated Field Manual</span>
+  <span>Lumen is an in-game currency only.</span>
+</footer>
+
+</body>
+</html>
