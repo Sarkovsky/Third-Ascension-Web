@@ -361,6 +361,10 @@ def main():
         param_rows.append(["Industrial Plant", pk, pv["name"], f"Type {pv['tier']}", json.dumps(pv["buildCost"]), f"In: {json.dumps(pv['in'])} + {pv['lm']} Lm -> {pv['out']} unit", pv["app"]])
     for p in C["PROJECTS"]:
         param_rows.append(["Project", p["id"], p["name"], f"Type {p['t']}", json.dumps(p["cost"]), f"{p['turns']} turns | {json.dumps(p['fx'])}", p["desc"]])
+    for p in C["HORIZON_WORKS"]:
+        param_rows.append(["Horizon Work", p["id"], p["name"], "Post-Ascension", json.dumps(p["cost"]), f"{p['turns']} turns | {json.dumps(p['fx'])}", p["desc"]])
+    for b in C["LEGACY_BOONS"]:
+        param_rows.append(["Legacy Boon", b["id"], b["name"], "Seed Cycle", "Seed Expedition", b["id"], b["desc"]])
     for sk, sv in C["SHIPS"].items():
         param_rows.append(["Ship", sk, sv["name"], f"Beats {sv['beats']}", json.dumps(sv["cost"]), f"Atk {sv['atk']} | Hull {sv['hp']} | Upkeep {sv['upkeep']} Lm", f"Fuel: 1 He-3 per {C['FUEL_PER_SHIPS']} ships"])
 

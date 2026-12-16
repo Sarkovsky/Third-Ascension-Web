@@ -3,7 +3,7 @@
 import { DOCTRINES, DELTA_KEYS, TIERS, ASCENSION_AT, dispatchMax, DISPATCH_MIN_MS, DISPATCH_MAX_MS,
   DECADENCE_PHASE_AP, DECADENCE_FALL_AT, DECADENCE_RECOVER_AT, DECADENCE_TRUST_MIN, DECADENCE_PERMANENT_AT,
   COMMODITIES, RAW_COMMODITIES, COMM_BY_NAME, HOMEWORLDS, FOUNDING,
-  PROJECTS, PROJECTS_PER_TIER, SHIPS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, EXTRACTOR_GROWTH, HOME_BONUS, siteSlots,
+  PROJECTS, HORIZON_WORKS, LONG_DAWN_CRISES, LEGACY_BOONS, PROJECTS_PER_TIER, SHIPS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, EXTRACTOR_GROWTH, HOME_BONUS, siteSlots,
   PLANTS, PLANT_MAX_LVL, PLANT_GROWTH, RITES, FUEL_PER_SHIPS, AP_ANTI_PER_10 } from './content.js';
 import { battle, strength, count, morale, fleetLine, TYPES } from './combat.js';
 
@@ -11,7 +11,8 @@ export const BASE_FEE = 0.02, WAYFARE_FEE = 0.005, AP_COST = 25;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const R = Math.round, r1 = x => Math.round(x * 10) / 10;
 const SK = ['econ', 'civil', 'polit', 'energy', 'lumen', 'stab'];
-const PBY = Object.fromEntries(PROJECTS.map(p => [p.id, p]));
+const ALL_PROJECTS = [...PROJECTS, ...HORIZON_WORKS];
+const PBY = Object.fromEntries(ALL_PROJECTS.map(p => [p.id, p]));
 const CBY = Object.fromEntries(COMMODITIES.map(c => [c.id, c]));
 
 /* ---------- data index ---------- */
@@ -26,10 +27,12 @@ export function indexIssues(list) {
 }
 
 /* ---------- new nation ---------- */
-export function newNation(name, doctrine, world, answers, data, r = Math.random) {
+export function newNation(name, doctrine, world, answers, data, r = Math.random, legacy = null) {
   const d = DOCTRINES[doctrine], s = { ...d.start };
   for (const [k, v] of Object.entries(HOMEWORLDS[world].bonus)) s[k] += v;
   answers.forEach((a, i) => { for (const [k, v] of Object.entries(FOUNDING[i].o[a][1])) s[k] += v; });
+  const boons = Array.isArray(legacy?.boons) ? [...new Set(legacy.boons)] : [];
+  if (boons.includes('seed_reactor')) s.energy += 10;
   const pick = a => a[Math.floor(r() * a.length)];
   const hold = {}; for (const c of COMMODITIES) hold[c.id] = { q: 0, cost: 0 };
   for (const c of COMMODITIES) hold[c.id].q = d.res[c.id] || 0;
@@ -39,7 +42,12 @@ export function newNation(name, doctrine, world, answers, data, r = Math.random)
     stats: Object.fromEntries(SK.map(k => [k, clamp(s[k], 0, 100)])),
     home: { 1: pick(data.sids(1)), 2: pick(data.sids(2)), 3: pick(data.sids(3)) },
     queue: [], recent: [], recentK: [], hold, log: [], issue: null, last: null, ascended: false, created: Date.now(),
+    civicTrust: boons.includes('seed_accord') ? 75 : 65,
+    legacy: { cycles: legacy?.cycles || 0, boons, hall: Array.isArray(legacy?.hall) ? legacy.hall.slice(0, 12) : [] },
   };
+  if (boons.includes('seed_foundry')) {
+    n.plants = { cryo: { lvl: 1, auto: false, frac: 0 } };
+  }
   return migrate(n, data, r);
 }
 
@@ -60,14 +68,20 @@ export function migrate(n, data, r = Math.random) {
       id: 'r' + i, name: 'The ' + nm, doctrine: docs[i % 4], prod: RAW_COMMODITIES[i % 4].id,
       agg: r1(0.4 + r() * 0.8), ap: R(30 + r() * 60), treasury: R(800 + r() * 900), stock: R(10 + r() * 20),
       fleet: { raider: 2 + Math.floor(r() * 4), lancer: Math.floor(r() * 3), dread: 0 }, hostility: R(r() * 30), calmUntil: 0,
+      status: 'hostile', pactUntil: 0,
     }));
   }
+  for (const rv of n.rivals) { rv.status ??= 'hostile'; rv.pactUntil ??= 0; }
   n.sites ??= [{ type: HOMEWORLDS[n.world].prod, lvl: 2 }];
   n.plants ??= {};
   for (const id of Object.keys(PLANTS)) {
     n.plants[id] ??= { lvl: 0, auto: false, frac: 0 };
     n.plants[id].frac ??= 0;
   }
+  n.protectRite ??= true;
+  n.crisis ??= null; n.crisesDone ??= 0;
+  n.legacy ??= { cycles: 0, boons: [], hall: [] };
+  n.legacy.boons ??= []; n.legacy.hall ??= []; n.legacy.cycles ??= 0;
   n.mail ??= []; n.mailSeq ??= 0; n.fuelStarved ??= false;
   const cap = dispatchMax(n.tier);
   n.dispatches ??= cap; n.dispatchAt ??= Date.now();
@@ -91,13 +105,21 @@ export function homeWorld(n, data) { return sectorName(n, data, n.tier); }
 
 /* ---------- modifiers from finished projects ---------- */
 export function mods(n) {
-  const m = { apTurn: 0, fee: 0, prod: 0, def: 0, income: 0, atk: 0, cap: 0, travel: 0, loot: 0, pull: 0, yard: 0, siege: 0, mfgFee: 0, mfgYield: 0 };
+  const m = {
+    apTurn: 0, fee: 0, prod: 0, def: 0, income: 0, atk: 0, cap: 0, travel: 0, loot: 0, pull: 0,
+    yard: 0, siege: 0, mfgFee: 0, mfgYield: 0, energySustain: 0, energyZero: 0, vault: 0,
+  };
   for (const id of n.projects.done) {
     if (n.projects.disabled.includes(id) || !PBY[id]) continue;
-    for (const [k, v] of Object.entries(PBY[id].fx)) if (k !== 'once') m[k] += v;
+    for (const [k, v] of Object.entries(PBY[id].fx)) if (k !== 'once') m[k] = (m[k] || 0) + v;
   }
+  const boons = n.legacy?.boons || [];
+  if (boons.includes('seed_reactor')) m.energySustain += 0.25;
+  if (boons.includes('seed_foundry')) m.mfgYield += 0.15;
+  if (boons.includes('seed_armada')) { m.atk += 0.15; m.def += 0.15; m.vault += 0.2; }
   return m;
 }
+export const vaultRatio = n => clamp(0.25 + mods(n).vault, 0, 0.9);
 const activeOf = (n, t) => n.projects.done.filter(id => PBY[id].t === t && !n.projects.disabled.includes(id)).length;
 export const tierAt = (n, t) => { const at = TIERS[t - 1].at; return t === 2 && n.origin === 'forge' ? R(at * 0.85) : at; };
 export const riteFor = n => RITES[n.tier < 3 ? n.tier + 1 : 4];
@@ -181,6 +203,7 @@ export function effectiveDeltas(n, issue, o) {
     case 'commons': if (d.civil > 0 || d.polit > 0) d.stab += 2; if (issue.c === 'Science') d.ap += 3; break;
     case 'wayfare': d.stab = R(d.stab * 1.3); if (issue.c === 'Colonization') bonusLumen = 40 * n.tier; break;
   }
+  if (d.ap > 0 && n.legacy?.boons?.includes('seed_accord')) d.ap = R(d.ap * 1.15);
   return { d, bonusLumen };
 }
 // Diminishing returns: gains shrink near 100, losses shrink near 0.
@@ -221,9 +244,14 @@ export function decadenceEffect(n, issue, o) {
 const decIncomeMod = n => n.decState === 'permanent' ? 0.75 : n.decState === 'decadent' ? 0.8 : 1;
 const decApMod = n => n.decState === 'permanent' ? 0.6 : n.decState === 'decadent' ? 0.65 : 1;
 export const upkeep = n => TYPES.reduce((a, t) => a + n.fleet[t] * SHIPS[t].upkeep, 0);
-export const grossIncome = n => R(n.stats.lumen * 1.5 * n.tier * (n.doctrine === 'commons' ? 0.9 : 1) * (1 + mods(n).income) * (n.blockadeUntil > n.turn ? 0.7 : 1) * decIncomeMod(n));
+export const vassalTributeLm = n => (n.rivals || []).filter(rv => rv.status === 'vassal').length * 120 * n.tier;
+export const federatedAP = n => (n.rivals || []).filter(rv => rv.status === 'federated').length * 2;
+export const grossIncome = n => R(n.stats.lumen * 1.5 * n.tier * (n.doctrine === 'commons' ? 0.9 : 1) * (1 + mods(n).income) * (n.blockadeUntil > n.turn ? 0.7 : 1) * decIncomeMod(n)) + vassalTributeLm(n);
 export const incomePerTurn = n => grossIncome(n) - upkeep(n);
-export const passiveAP = n => R(n.stats.energy / 10 * n.tier * (n.doctrine === 'vigil' ? 0.8 : 1) * decApMod(n)) + mods(n).apTurn;
+export const passiveAP = n => {
+  const base = R(n.stats.energy / 10 * n.tier * (n.doctrine === 'vigil' ? 0.8 : 1) * decApMod(n)) + mods(n).apTurn + federatedAP(n);
+  return n.legacy?.boons?.includes('seed_accord') ? R(base * 1.15) : base;
+};
 export const gridPower = n => Math.floor(n.stats.energy / 4);
 export const siteLevels = n => n.sites.reduce((a, x) => a + x.lvl, 0);
 export const efficiency = n => Math.min(1, gridPower(n) / (siteLevels(n) || 1));
@@ -359,16 +387,20 @@ function endTurn(n, rep, r, data) {
   // linked stats
   const T = 50 + 0.3 * (s.econ - 50) - 0.2 * Math.abs(s.civil - s.polit) - (s.energy < 30 ? 10 : 0);
   s.stab = clamp(r1(s.stab + (T - s.stab) * 0.08 * (m.pull ? 2 : 1)), 0, 100);
-  if (n.turn % 2 === 0 && n.tier > 1) s.energy = clamp(s.energy - (n.tier - 1), 0, 100);
+  if (n.turn % 2 === 0 && n.tier > 1 && !m.energyZero) {
+    const drain = r1((n.tier - 1) * Math.max(0, 1 - m.energySustain));
+    if (drain > 0) s.energy = clamp(r1(s.energy - drain), 0, 100);
+  }
   if (Math.abs(s.econ - s.lumen) > 15) s.lumen = clamp(s.lumen + Math.sign(s.econ - s.lumen), 0, 100);
   // income, production, manufacturing, AP
   rep.income = incomePerTurn(n); n.treasury = r1(n.treasury + rep.income);
   rep.prod = output(n); for (const [k, q] of Object.entries(rep.prod)) if (q) addStock(n, k, q);
+  for (const rv of (n.rivals || []).filter(x => x.status === 'vassal')) addStock(n, rv.prod, 2 * n.tier);
   rep.mfg = {};
   for (const id of Object.keys(PLANTS)) {
     const st = n.plants?.[id];
     if (!st || st.lvl < 1 || !st.auto) continue;
-    const batches = Math.min(st.lvl, maxManufacture(n, id));
+    const batches = safeAutoBatches(n, id);
     if (batches > 0) {
       const info = {};
       if (!manufacture(n, id, batches, true, info)) rep.mfg[id] = info.produced;
@@ -391,6 +423,21 @@ function endTurn(n, rep, r, data) {
     const p = PBY[b.id]; n.projects.done.push(p.id); n.projects.building = null;
     for (const [k, v] of Object.entries(p.fx.once || {})) s[k] = clamp(s[k] + v, 0, 100);
     rep.events.push(`${p.name} is complete. ${p.desc}.`);
+  }
+  // post-ascension Long Dawn crises
+  if (n.ascended) {
+    if (n.crisis && n.turn > n.crisis.deadline) {
+      const cr = LONG_DAWN_CRISES.find(x => x.id === n.crisis.id);
+      n.crisis = null;
+      s.stab = clamp(r1(s.stab - 6), 0, 100);
+      n.civicTrust = clamp(r1((n.civicTrust ?? 65) - 5), 0, 100);
+      n.decadence = clamp(r1((n.decadence ?? 0) + 8), 0, 100);
+      rep.events.push(`Crisis unattended (${cr?.title || 'Long Dawn'}): hesitation eroded Stability and Civic Trust.`);
+    } else if (!n.crisis && n.turn % 9 === 0) {
+      const cr = LONG_DAWN_CRISES[Math.floor(r() * LONG_DAWN_CRISES.length)];
+      n.crisis = { id: cr.id, started: n.turn, deadline: n.turn + 5 };
+      rep.events.push(`Long Dawn Crisis: ${cr.title} — respond from the Council banner within 5 turns.`);
+    }
   }
   // doctrine drift
   const before = n.doctrine; n.doctrine = doctrineOf(s);
@@ -492,11 +539,13 @@ export function projectStatus(n, p) {
   if (n.projects.disabled.includes(p.id)) return 'disabled';
   if (n.projects.done.includes(p.id)) return 'done';
   if (n.projects.building?.id === p.id) return 'building';
-  if (p.t > n.tier) return 'locked';
+  if (p.t === 4 && !n.ascended) return 'locked';
+  if (p.t <= 3 && p.t > n.tier) return 'locked';
   return 'available';
 }
 export function canBuild(n, p) {
-  if (p.t > n.tier) return `Unlocks at ${TIERS[p.t - 1].name}.`;
+  if (p.t === 4 && !n.ascended) return 'Complete Third Ascension first.';
+  if (p.t <= 3 && p.t > n.tier) return `Unlocks at ${TIERS[p.t - 1].name}.`;
   if (n.projects.building) return 'Another project is already under construction.';
   return payable(n, p.cost);
 }
@@ -538,6 +587,9 @@ const rivalMorale = rv => 0.75 + clamp(55 + rv.ap / 100, 0, 100) / 200;
 
 export function canLaunch(n, rv, kind, ships) {
   if (!mods(n).yard) return 'Build a Naval Yard first.';
+  if (rv.status === 'federated') return `${rv.name} is a federated Accord member.`;
+  if (rv.status === 'vassal') return `${rv.name} already pays tributary dues.`;
+  if (rv.status === 'pact' && rv.pactUntil > n.turn) return `Non-aggression pact active until turn ${rv.pactUntil}.`;
   if (!count(ships)) return 'Choose at least one ship.';
   for (const t of TYPES) if ((ships[t] || 0) > n.fleet[t]) return 'You don’t have those ships at home.';
   if (kind === 'siege' && (n.tier < 2 || !mods(n).siege)) return 'Sieges need Type II and Fleet Command.';
@@ -560,19 +612,79 @@ export function launch(n, rvId, kind, ships) {
   return '';
 }
 
-/* ---------- rivals ---------- */
+/* ---------- rivals & diplomacy ---------- */
+export const pactCost = (n, rv) => ({ lm: 450 * n.tier, [rv.prod]: 6 * n.tier });
+export function canPact(n, rv) {
+  if (rv.status === 'federated') return 'Already federated.';
+  if (rv.status === 'vassal') return 'Already a vassal.';
+  if (rv.status === 'pact' && rv.pactUntil > n.turn) return `Pact active until turn ${rv.pactUntil}.`;
+  return payable(n, pactCost(n, rv));
+}
+export function signPact(n, rvId) {
+  const rv = n.rivals.find(x => x.id === rvId);
+  if (!rv) return 'Unknown faction.';
+  const err = canPact(n, rv); if (err) return err;
+  pay(n, pactCost(n, rv));
+  rv.status = 'pact'; rv.pactUntil = n.turn + 10; rv.hostility = Math.max(0, rv.hostility - 25);
+  log(n, `Signed a 10-turn non-aggression pact with ${rv.name}.`, 'fleet');
+  return '';
+}
+export const federateCost = () => ({ lm: 4500, cryo: 3, core: 2 });
+export function canFederate(n, rv) {
+  if (n.tier < 3 && !n.ascended) return 'Requires Type III.';
+  if (rv.status === 'federated') return 'Already federated.';
+  if (rv.hostility > 35) return `Lower hostility to 35 or below first (currently ${Math.round(rv.hostility)}).`;
+  if ((n.civicTrust ?? 65) < 60) return 'Needs 60+ Civic Trust.';
+  return payable(n, federateCost());
+}
+export function federate(n, rvId) {
+  const rv = n.rivals.find(x => x.id === rvId);
+  if (!rv) return 'Unknown faction.';
+  const err = canFederate(n, rv); if (err) return err;
+  pay(n, federateCost());
+  rv.status = 'federated'; rv.hostility = 0; n.ap += 25;
+  log(n, `${rv.name} joined your Galactic Accord (+25 AP, +2 AP/turn).`, 'event');
+  return '';
+}
+export const subjugateCost = () => ({ he3: 20 });
+export function canSubjugate(n, rv) {
+  if (n.tier < 3 && !n.ascended) return 'Requires Type III.';
+  if (!mods(n).yard) return 'Build a Naval Yard first.';
+  if (rv.status === 'vassal' || rv.status === 'federated') return 'Already aligned.';
+  const P = power(n), Q = rivalPower(rv);
+  if (P < Q * 1.35) return `Needs 1.35× their power (${R(Q * 1.35)} vs your ${P}).`;
+  return payable(n, subjugateCost());
+}
+export function subjugate(n, rvId) {
+  const rv = n.rivals.find(x => x.id === rvId);
+  if (!rv) return 'Unknown faction.';
+  const err = canSubjugate(n, rv); if (err) return err;
+  pay(n, subjugateCost());
+  rv.status = 'vassal'; rv.hostility = 0; n.ap += 15;
+  log(n, `${rv.name} swore tributary fealty (+15 AP, steady Lumen & ${CBY[rv.prod].short}).`, 'event');
+  return '';
+}
+
 function rivalsTurn(n, rep, r) {
-  const scale = 1 + n.turn / 60;
+  const capScale = n.tier === 1 ? 1.4 : n.tier === 2 ? 2.4 : 3.4;
+  const scale = Math.min(capScale, 1 + n.turn / 75);
+  const maxRivalCap = R(fleetCap(n) * (n.tier === 1 ? 0.9 : 1.15));
   for (const rv of n.rivals) {
-    rv.ap += R((4 + rv.agg * 2) * Math.min(3, scale));
+    if (rv.status === 'pact' && rv.pactUntil <= n.turn) {
+      rv.status = 'hostile';
+      rep.events.push(`Your non-aggression pact with ${rv.name} has expired.`);
+    }
+    rv.ap += R((4 + rv.agg * 2) * scale);
     rv.treasury += R(60 * scale); rv.stock += 2;
-    const rcap = R((15 + 10 * Math.min(3, 1 + Math.floor(n.turn / 50))) * (0.8 + rv.agg / 3));
+    const baseCap = R((12 + 8 * n.tier) * (0.8 + rv.agg / 3));
+    const rcap = Math.min(maxRivalCap, baseCap);
     if (count(rv.fleet) < rcap) {
       if (r() < 0.35 * rv.agg) rv.fleet.raider++;
       if (r() < 0.22 * rv.agg) rv.fleet.lancer++;
-      if (r() < 0.05 * rv.agg * scale) rv.fleet.dread++;
+      if (n.tier >= 2 && r() < 0.04 * rv.agg * scale) rv.fleet.dread++;
     }
     rv.hostility = clamp(rv.hostility - 1, 0, 100);
+    if (rv.status === 'federated' || rv.status === 'vassal' || (rv.status === 'pact' && rv.pactUntil > n.turn)) continue;
     const can = n.turn > PROTECT_TURNS && n.turn >= n.shieldUntil && rv.calmUntil <= n.turn && !n.incoming.some(x => x.rv === rv.id);
     if (can && r() < 0.025 + rv.hostility / 900 && count(rv.fleet) >= 3) {
       const ships = Object.fromEntries(TYPES.map(t => [t, Math.ceil(rv.fleet[t] * (0.4 + r() * 0.3))]));
@@ -600,10 +712,11 @@ function resolveArrivals(n, rep, r) {
     else {
       title = `${rv.name}’s ${inc.kind} succeeded`;
       if (inc.kind === 'raid') {
-        const lm = R(Math.min(Math.max(0, n.treasury) * 0.12, 400 * n.tier)), took = [];
+        const prot = vaultRatio(n), expose = 1 - prot;
+        const lm = R(Math.min(Math.max(0, n.treasury) * 0.12, 400 * n.tier) * expose), took = [];
         n.treasury -= lm; rv.treasury += lm;
-        for (const c of COMMODITIES) { const q = Math.floor(n.hold[c.id].q * 0.15); if (q) { n.hold[c.id].q -= q; took.push(`${q} ${c.short}`); } }
-        lines.push(`They took ${lm} Lumen${took.length ? ' and ' + took.join(', ') : ''}.`);
+        for (const c of COMMODITIES) { const q = Math.floor(n.hold[c.id].q * 0.15 * expose); if (q) { n.hold[c.id].q -= q; took.push(`${q} ${c.short}`); } }
+        lines.push(`They took ${lm} Lumen${took.length ? ' and ' + took.join(', ') : ''} (Vaults shielded ${Math.round(prot * 100)}%).`);
       } else if (inc.kind === 'blockade') { n.blockadeUntil = n.turn + 4; lines.push('Your gates are blockaded for 4 turns: income −30% and no market trading.'); }
       else {
         const live = n.projects.done.filter(id => !n.projects.disabled.includes(id));
@@ -730,4 +843,65 @@ export function toggleAutoPlant(n, id) {
   if (!p || !st || st.lvl < 1) return `Build the ${p.name} first.`;
   st.auto = !st.auto;
   return '';
+}
+export function toggleProtectRite(n) {
+  n.protectRite = !n.protectRite;
+  return n.protectRite;
+}
+export function safeAutoBatches(n, id) {
+  const p = PLANTS[id], st = n.plants?.[id];
+  if (!p || !st || st.lvl < 1) return 0;
+  let batches = Math.min(st.lvl, maxManufacture(n, id));
+  if (n.protectRite && !n.ascended) {
+    const reserve = riteFor(n);
+    for (const [k, q] of Object.entries(p.in)) {
+      const keep = reserve[k] || 0;
+      const safe = Math.floor(Math.max(0, n.hold[k].q - keep) / q);
+      batches = Math.min(batches, safe);
+    }
+  }
+  return Math.max(0, batches);
+}
+
+/* ---------- post-ascension crises & seed expedition ---------- */
+export function resolveCrisis(n, optIdx) {
+  if (!n.crisis) return 'No active crisis.';
+  const cr = LONG_DAWN_CRISES.find(x => x.id === n.crisis.id);
+  const o = cr?.o?.[optIdx];
+  if (!o) return 'Invalid option.';
+  if (o.minFleet && count(n.fleet) < o.minFleet) return `Needs at least ${o.minFleet} active ships.`;
+  const err = payable(n, o.cost || {});
+  if (err) return err;
+  pay(n, o.cost || {});
+  for (const k of SK) if (o.d?.[k]) n.stats[k] = clamp(r1(n.stats[k] + o.d[k]), 0, 100);
+  if (o.d?.ap) n.ap += o.d.ap;
+  n.civicTrust = clamp(r1((n.civicTrust ?? 65) + (o.trust || 0)), 0, 100);
+  n.decadence = clamp(r1((n.decadence ?? 0) + (o.dec || 0)), 0, 100);
+  if (o.calmAll) for (const rv of n.rivals) rv.hostility = clamp(rv.hostility + o.calmAll, 0, 100);
+  if (o.truceTurns) for (const rv of n.rivals) if (rv.status === 'hostile') { rv.status = 'pact'; rv.pactUntil = n.turn + o.truceTurns; }
+  n.crisis = null;
+  n.crisesDone = (n.crisesDone || 0) + 1;
+  log(n, `Long Dawn Crisis resolved (${cr.title}): ${o.label}.`, 'event');
+  return '';
+}
+
+export const canSeedExpedition = n => !!(n?.ascended && (n.projects?.done?.includes('voidark') || n.ap >= 3500));
+
+export function buildLegacyPayload(oldNation, boonId) {
+  const prev = oldNation?.legacy || { cycles: 0, boons: [], hall: [] };
+  const boons = [...new Set([...(prev.boons || []), ...(boonId && LEGACY_BOONS.some(b => b.id === boonId) ? [boonId] : [])])];
+  const entry = {
+    name: oldNation.name,
+    doctrine: oldNation.doctrine,
+    turns: oldNation.turn,
+    ap: Math.round(oldNation.ap),
+    crises: oldNation.crisesDone || 0,
+    boon: boonId || null,
+    date: Date.now(),
+  };
+  return {
+    cycles: (prev.cycles || 0) + 1,
+    boons,
+    hall: [entry, ...(prev.hall || [])].slice(0, 12),
+  };
 }

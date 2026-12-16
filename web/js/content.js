@@ -177,7 +177,7 @@ export const PROJECTS = [
   { id: 'exchange', t: 1, name: 'Gate Exchange', cost: { lm: 1000, dmo: 10 }, turns: 3, fx: { fee: -0.005, prod: 1 }, desc: 'Market fee −0.5%, +1 production' },
   { id: 'guildhouse', t: 1, name: 'Metallurgical Guildhouse', cost: { lm: 1100, alloy: 16, he3: 6 }, turns: 3, fx: { mfgFee: -0.2, apTurn: 1 }, desc: 'Manufacturing fees −20%, +1 AP per turn' },
   { id: 'yard', t: 1, name: 'Naval Yard', cost: { lm: 1200, alloy: 20 }, turns: 4, fx: { yard: 1 }, desc: 'Unlocks fleets and missions' },
-  { id: 'shield', t: 1, name: 'Planetary Shield', cost: { lm: 1400, alloy: 10, anti: 6 }, turns: 4, fx: { def: 0.3 }, desc: 'Defence +30%' },
+  { id: 'shield', t: 1, name: 'Planetary Shield', cost: { lm: 1400, alloy: 10, anti: 6 }, turns: 4, fx: { def: 0.3, vault: 0.45 }, desc: 'Defence +30%, Raid Vault protection +45%' },
   { id: 'archive', t: 1, name: 'Deep Archive', cost: { lm: 900, he3: 8 }, turns: 3, fx: { apTurn: 3 }, desc: '+3 AP per turn' },
   { id: 'swarm', t: 2, name: 'Stellar Collector Swarm', cost: { lm: 3000, alloy: 30 }, turns: 6, fx: { once: { energy: 12 }, apTurn: 4 }, desc: '+12 Energy, +4 AP per turn' },
   { id: 'foundry', t: 2, name: 'Antimatter Foundry', cost: { lm: 2600, anti: 15 }, turns: 5, fx: { prod: 2, income: 0.15 }, desc: '+2 production, income +15%' },
@@ -186,12 +186,68 @@ export const PROJECTS = [
   { id: 'command', t: 2, name: 'Fleet Command', cost: { lm: 2700, alloy: 25, anti: 8 }, turns: 5, fx: { atk: 0.2, cap: 0.5, siege: 1 }, desc: 'Attack +20%, fleet cap +50%, unlocks sieges' },
   { id: 'consensus', t: 2, name: 'Consensus Engine', cost: { lm: 2100, he3: 12 }, turns: 4, fx: { pull: 1, apTurn: 3 }, desc: 'Stability settles twice as fast, +3 AP per turn' },
   { id: 'keystone', t: 3, name: 'Keystone Gate', cost: { lm: 8000, dmo: 60 }, turns: 8, fx: { apTurn: 12 }, desc: '+12 AP per turn' },
-  { id: 'grid', t: 3, name: 'Galactic Grid', cost: { lm: 7000, he3: 45 }, turns: 7, fx: { once: { energy: 15 }, income: 0.25 }, desc: '+15 Energy, income +25%' },
+  { id: 'grid', t: 3, name: 'Galactic Grid', cost: { lm: 7000, he3: 45 }, turns: 7, fx: { once: { energy: 15 }, income: 0.25, energySustain: 0.5 }, desc: '+15 Energy, income +25%, cuts Type II/III energy drain in half' },
   { id: 'transmuter', t: 3, name: 'Transmutation Nexus', cost: { lm: 7500, drive: 3, frame: 2 }, turns: 7, fx: { income: 0.2, mfgYield: 0.25, apTurn: 10 }, desc: 'Income +20%, +25% industrial yield, +10 AP/turn' },
   { id: 'matrioshka', t: 3, name: 'Matrioshka Archive', cost: { lm: 6500, anti: 30 }, turns: 7, fx: { apTurn: 10 }, desc: '+10 AP per turn' },
   { id: 'hegemony', t: 3, name: 'Hegemony Fleet', cost: { lm: 7000, alloy: 60, anti: 22 }, turns: 7, fx: { atk: 0.3, def: 0.3 }, desc: 'Attack +30%, defence +30%' },
 ];
 export const PROJECTS_PER_TIER = 2;
+
+export const HORIZON_WORKS = [
+  { id: 'hgate', t: 4, name: 'Intergalactic Gate', cost: { lm: 18000, cryo: 8, drive: 6, frame: 5 }, turns: 6, fx: { apTurn: 18, income: 0.2, fee: -0.002 }, desc: '+18 AP/turn, income +20%, market fee −0.2%' },
+  { id: 'zparray', t: 4, name: 'Zero-Point Array', cost: { lm: 20000, core: 8, drive: 5, anti: 80 }, turns: 6, fx: { once: { energy: 25 }, energyZero: 1, apTurn: 12 }, desc: '+25 Energy, stops tier energy drain, +12 AP/turn' },
+  { id: 'voidark', t: 4, name: 'Void Ark', cost: { lm: 28000, he3: 120, anti: 80, drive: 8, frame: 8 }, turns: 8, fx: { apTurn: 25, atk: 0.35, def: 0.35 }, desc: '+25 AP/turn, fleet attack & defence +35%, primes Seed Expedition' },
+];
+
+export const LONG_DAWN_CRISES = [
+  {
+    id: 'gate_fracture',
+    title: 'Dark-Matter Gate Fracture',
+    prompt: 'A primary relay corridor near the Outer Reach is shearing space-time under Type III traffic.',
+    o: [
+      { label: 'Stabilize with Phase Cores & Meta-Alloys', cost: { lm: 4000, core: 3, frame: 2 }, d: { ap: 120, energy: 6 }, trust: 4, dec: -3, note: 'Restores grid integrity across the sector.' },
+      { label: 'Throttle sector reactors to bleed tension', cost: {}, d: { ap: 60, energy: -10, stab: 2 }, trust: 0, dec: 0, note: 'Saves stock at the cost of grid output.' },
+      { label: 'Seal the lane and reroute convoys', cost: { he3: 35 }, d: { ap: 40, econ: -3 }, trust: -2, dec: 2, note: 'Quick containment, though commerce slows.' },
+    ],
+  },
+  {
+    id: 'extragalactic_signal',
+    title: 'The Extragalactic Signal',
+    prompt: 'Deep receivers beyond the galactic halo are locking onto a structured carrier wave from a neighboring galaxy.',
+    o: [
+      { label: 'Beam a full-spectrum Accord greeting', cost: { lm: 5000, anti: 30, drive: 2 }, d: { ap: 140, civil: 5, polit: 5 }, trust: 4, dec: -4, note: 'Broadcasts the Accord across intergalactic space.' },
+      { label: 'Harvest the carrier beam with Cryo arrays', cost: { lm: 2500, cryo: 4 }, d: { ap: 80, energy: 10 }, trust: -3, dec: 2, note: 'Extracts raw vacuum energy rather than answering.' },
+      { label: 'Jam the carrier and fortify the rim', cost: { alloy: 40 }, d: { ap: 50, stab: 5 }, trust: 1, dec: 0, note: 'Prioritizes planetary security over contact.' },
+    ],
+  },
+  {
+    id: 'accord_reckoning',
+    title: 'The Long Dawn Reckoning',
+    prompt: 'Outer hubs demand a lasting constitutional compact now that scarcity is broken.',
+    o: [
+      { label: 'Enshrine shared governance across every hub', cost: { lm: 6000 }, d: { ap: 100, civil: 6, polit: 6 }, trust: 8, dec: -10, note: 'Deeply renews public confidence in the Accord.' },
+      { label: 'Bind the ministries under technocratic oversight', cost: { cryo: 3, core: 3 }, d: { ap: 110, econ: 5, polit: -4 }, trust: -2, dec: 3, note: 'Maximizes throughput while tightening control.' },
+      { label: 'Fund public energy dividends across the ring', cost: { lm: 3500, he3: 40 }, d: { ap: 80, stab: 8 }, trust: 4, dec: -5, note: 'Calms unrest with abundant hearth power.' },
+    ],
+  },
+  {
+    id: 'rogue_coalition',
+    title: 'Outer Rim Coalition',
+    prompt: 'Holdout factions along the outer lanes are coordinating against your hegemony.',
+    o: [
+      { label: 'Deploy fleet deterrence across the rim', cost: { he3: 30 }, minFleet: 12, d: { ap: 130, stab: 5 }, trust: 2, dec: -2, calmAll: -30, note: 'Requires 12+ ships; drops rival hostility sharply.' },
+      { label: 'Open emergency trade concessions', cost: { lm: 7000, alloy: 30 }, d: { ap: 90 }, trust: 4, dec: -3, truceTurns: 6, note: 'Buys 6 turns of peace across rival lanes.' },
+      { label: 'Hold defensive cordons and endure', cost: {}, d: { ap: 40, stab: -4 }, trust: -3, dec: 4, calmAll: 10, note: 'Costs nothing upfront, but rivals grow bolder.' },
+    ],
+  },
+];
+
+export const LEGACY_BOONS = [
+  { id: 'seed_reactor', name: 'Perpetual Hearth', desc: 'Start with +10 Energy Output and 25% slower Type II/III energy drain.' },
+  { id: 'seed_foundry', name: 'Ancestral Crucible', desc: 'Start with Cryo-Metallurgy Foundry (Lv 1) and +15% industrial recovery yield.' },
+  { id: 'seed_accord', name: 'Elder Compact', desc: 'Gain +15% Ascension Points and start the Decadence phase with +10 Civic Trust.' },
+  { id: 'seed_armada', name: 'Void Vanguard', desc: 'Fleet Attack & Defence +15% and +20% extra Raid Vault protection.' },
+];
 
 /* ---------- fleets ---------- */
 export const SHIPS = {

@@ -204,4 +204,13 @@ input[type=range]{min-height:28px;padding:0;accent-color:var(--ember)}
 .tag.dec-vigorous,.tag.dec-recovered{background:#122a20;color:var(--good)}
 .tag.dec-decadent,.tag.dec-permanent{background:#3a1418;color:var(--bad);border:1px solid #ff6b6b55}
 
-
+/* ---------- post-ascension crisis, horizon, diplomacy & legacy ---------- */
+.card.crisis{border-color:#e7a6ff66;background:linear-gradient(135deg,#191229dd,#0b111dcc)}
+.card.horizon-card{border-color:#e7a6ff55;background:linear-gradient(135deg,#121426cc,#0b111dcc)}
+.tag.dip-fed{background:#122a20;color:var(--good)}
+.tag.dip-vas{background:#2a1d0c;color:#ffd27a}
+.tag.dip-pact{background:#16233a;color:var(--cold)}
+.boon-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;margin-top:8px}
+.boon-btn{height:auto;min-height:84px;text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font:inherit}
+.boon-btn b{font:700 15px var(--hd);color:var(--ink)}
+.boon-btn[aria-pressed=true]{border-color:var(--ember);background:#25150c}

@@ -472,7 +472,7 @@
           <tr><td>Type I</td><td><strong>Gate Exchange</strong></td><td class="mono">1,000 Lm, 10 DM Ore</td><td class="num">3</td><td>Market fee −0.5%, +1 homeworld production</td></tr>
           <tr><td>Type I</td><td><strong>Metallurgical Guildhouse</strong></td><td class="mono">1,100 Lm, 16 Alloys, 6 He-3</td><td class="num">3</td><td>Manufacturing fees −20%, +1 AP/turn</td></tr>
           <tr><td>Type I</td><td><strong>Naval Yard</strong></td><td class="mono">1,200 Lm, 20 Alloys</td><td class="num">4</td><td>Unlocks fleet commissioning &amp; missions</td></tr>
-          <tr><td>Type I</td><td><strong>Planetary Shield</strong></td><td class="mono">1,400 Lm, 10 Alloys, 6 Anti</td><td class="num">4</td><td>Home fleet defence +30%</td></tr>
+          <tr><td>Type I</td><td><strong>Planetary Shield</strong></td><td class="mono">1,400 Lm, 10 Alloys, 6 Anti</td><td class="num">4</td><td>Home fleet defence +30%, Raid Vault protection +45% (70% total)</td></tr>
           <tr><td>Type I</td><td><strong>Deep Archive</strong></td><td class="mono">900 Lm, 8 He-3</td><td class="num">3</td><td>+3 AP/turn</td></tr>
 
           <tr><td>Type II</td><td><strong>Stellar Collector Swarm</strong></td><td class="mono">3,000 Lm, 30 Alloys</td><td class="num">6</td><td>+12 Energy once, +4 AP/turn</td></tr>
@@ -483,14 +483,18 @@
           <tr><td>Type II</td><td><strong>Consensus Engine</strong></td><td class="mono">2,100 Lm, 12 He-3</td><td class="num">4</td><td>Stability settles twice as fast, +3 AP/turn</td></tr>
 
           <tr><td>Type III</td><td><strong>Keystone Gate</strong></td><td class="mono">8,000 Lm, 60 DM Ore</td><td class="num">8</td><td>+12 AP/turn</td></tr>
-          <tr><td>Type III</td><td><strong>Galactic Grid</strong></td><td class="mono">7,000 Lm, 45 He-3</td><td class="num">7</td><td>+15 Energy once, Lumen income +25%</td></tr>
+          <tr><td>Type III</td><td><strong>Galactic Grid</strong></td><td class="mono">7,000 Lm, 45 He-3</td><td class="num">7</td><td>+15 Energy once, Lumen income +25%, cuts Type II/III energy drain in half</td></tr>
           <tr><td>Type III</td><td><strong>Transmutation Nexus</strong></td><td class="mono">7,500 Lm, 3 AM Drives, 2 Meta-Alloys</td><td class="num">7</td><td>Income +20%, +25% industrial yield, +10 AP/turn</td></tr>
           <tr><td>Type III</td><td><strong>Matrioshka Archive</strong></td><td class="mono">6,500 Lm, 30 Anti</td><td class="num">7</td><td>+10 AP/turn</td></tr>
           <tr><td>Type III</td><td><strong>Hegemony Fleet</strong></td><td class="mono">7,000 Lm, 60 Alloys, 22 Anti</td><td class="num">7</td><td>Fleet attack +30%, defence +30%</td></tr>
+          <tr><td>Post-Ascension</td><td><strong>Intergalactic Gate</strong></td><td class="mono">18,000 Lm, 8 Cryo-Cond, 6 AM Drives, 5 Meta-Alloys</td><td class="num">6</td><td>+18 AP/turn, Lumen income +20%, market fee −0.2%</td></tr>
+          <tr><td>Post-Ascension</td><td><strong>Zero-Point Array</strong></td><td class="mono">20,000 Lm, 8 Phase Cores, 5 AM Drives, 80 Anti</td><td class="num">6</td><td>+25 Energy once, stops tier energy drain, +12 AP/turn</td></tr>
+          <tr><td>Post-Ascension</td><td><strong>Void Ark</strong></td><td class="mono">28,000 Lm, 120 He-3, 80 Anti, 8 AM Drives, 8 Meta-Alloys</td><td class="num">8</td><td>+25 AP/turn, fleet attack &amp; defence +35%, primes Seed Expedition</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="prose-dim"><strong>Fund the Ascension:</strong> Excess treasury Lumen and Antimatter Cells can be converted directly into +10 AP or +50 AP bundles inside Build → Projects (scaling with your current Civilization Type).</p>
+    <p class="prose-dim"><strong>Fund the Ascension &amp; Rite Stockpile Lock:</strong> Excess treasury Lumen and Antimatter Cells can be converted directly into +10 AP or +50 AP bundles inside Build → Projects. In Build → Metallurgy, the <strong>Rite Stockpile Lock</strong> keeps auto-run plants from spending commodities reserved for your next Ascension Rite.</p>
+    <p class="prose-dim"><strong>Beyond Third Ascension:</strong> Completing the Third Ascension unlocks <strong>Extragalactic Horizon Works</strong>, periodic <strong>Long Dawn Crises</strong> resolved directly from the Council banner without spending a dispatch, and <strong>Seed Expeditions</strong> (new cycles in Nation that carry persistent <strong>Legacy Boons</strong> and your <strong>Hall of Ages</strong> record).</p>
   </section>
 
   <!-- 05. FLEETS & GATE CONFLICTS -->
@@ -566,14 +570,14 @@
 
     <div class="split-2">
       <ul class="list-clean">
-        <li><strong>Raid:</strong> <span>Steals part of a target rival's treasury and primary commodity reserve.</span></li>
+        <li><strong>Raid:</strong> <span>Steals part of a target rival's treasury and primary commodity reserve (home vaults shield 25% of loot by default, rising to 70% with Planetary Shield).</span></li>
         <li><strong>Blockade:</strong> <span>Halts rival raids for 6 turns and pushes their commodity price up 8%.</span></li>
         <li><strong>Siege:</strong> <span><em>Requires Type II + Fleet Command.</em> Cripples rival warships and extracts production for 6 turns.</span></li>
       </ul>
       <ul class="list-clean">
-        <li><strong>Home Guard:</strong> <span>Always defends your capital sectors and never suffers permanent loss.</span></li>
-        <li><strong>Helium-3 Fuel:</strong> <span>Active ships consume 1 He-3 per 8 ships each turn (plus launch fuel); empty reserves cut combat strength by 25%.</span></li>
-        <li><strong>Stellar Dossier:</strong> <span>Your 5-horizon galactic map in the Nation tab charts your sector reach as your civilization advances.</span></li>
+        <li><strong>Diplomacy (Pact, Federate, Subjugate):</strong> <span>Sign 10-turn Non-Aggression Pacts anytime, or in Type III+ Federate peaceful neighbors (+25 AP, +2 AP/turn) or Subjugate weaker rivals (+15 AP, steady Lumen &amp; commodity tribute).</span></li>
+        <li><strong>Helium-3 Fuel &amp; Home Guard:</strong> <span>Active ships consume 1 He-3 per 8 ships each turn; empty reserves cut combat strength by 25%. Your Home Guard defends without permanent loss.</span></li>
+        <li><strong>Stellar Dossier:</strong> <span>Your 5-horizon galactic map in the Nation tab charts your sector reach from Planetary Cradle out beyond the Third Ascension.</span></li>
       </ul>
     </div>
   </section>

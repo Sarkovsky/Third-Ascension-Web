@@ -66,9 +66,12 @@ function treasuryReport(n) {
   const eff = Math.round(E.efficiency(n) * 100);
   const ready = E.tierReady(n), rite = E.riteFor(n);
   const riteTxt = Object.entries(rite).map(([k, v]) => `${n.hold[k].q}/${v} ${CN[k].short}`).join(', ');
+  const vassalLm = E.vassalTributeLm(n), fedAp = E.federatedAP(n);
+  const accordTxt = (vassalLm || fedAp) ? ` Accord diplomacy adds ${vassalLm ? `+${vassalLm} Lm tribute` : ''}${vassalLm && fedAp ? ' and ' : ''}${fedAp ? `+${fedAp} AP/turn` : ''}.` : '';
+  const ascTxt = n.ascended ? 'Third Ascension complete; Extragalactic Horizon Works and Seed Expeditions are open in Build and Nation.' : `For the next ascension rite we hold ${riteTxt}${ready.res ? ', which is enough' : ''}.`;
   send(n, 'Treasury', `Report for turn ${n.turn}`,
-    `Income is ${E.incomePerTurn(n)} Lumen a turn after fleet upkeep. Extractors produce ${prod} a turn at ${eff}% efficiency${eff < 100 ? ' (not enough Energy to power them all)' : ''}, with ${activePlants}/${Object.keys(PLANTS).length} industrial plants active. ` +
-    `For the next ascension rite we hold ${riteTxt}${ready.res ? ', which is enough' : ''}. Under ${d.name}, ${d.perk[1].toLowerCase()}`, 'report');
+    `Income is ${E.incomePerTurn(n)} Lumen a turn after fleet upkeep. Extractors produce ${prod} a turn at ${eff}% efficiency${eff < 100 ? ' (not enough Energy to power them all)' : ''}, with ${activePlants}/${Object.keys(PLANTS).length} industrial plants active.${accordTxt} ` +
+    `${ascTxt} Under ${d.name}, ${d.perk[1].toLowerCase()}`, 'report');
 }
 
 // Called once per turn after the market has moved and the next dispatch is drawn.
@@ -79,6 +82,9 @@ export function writeMail(n, data, market, rep, r = Math.random) {
   if (n.turn % 10 === 0) treasuryReport(n);
   for (const ev of rep.events) {
     if (/Warning: /.test(ev)) send(n, 'Fleet Marshal', 'Hostile fleet inbound', ev.replace('Warning: ', '') + ' Commission ships or hold reserves of fuel.', 'war');
+    else if (/Long Dawn Crisis:/.test(ev)) send(n, 'The Accord of Embers', 'Long Dawn Crisis', ev, 'war');
+    else if (/Crisis unattended/.test(ev)) send(n, 'Civic Observatory', 'Crisis unattended', ev, 'war');
+    else if (/non-aggression pact/.test(ev)) send(n, 'Office of Intelligence', 'Diplomatic pact expired', ev, 'news');
     else if (/fallen into Decadence|Permanent Decadence|Decadence is rising/.test(ev)) send(n, 'Civic Observatory', /Permanent Decadence/.test(ev) ? 'Permanent Decadence locked in' : /fallen/.test(ev) ? 'Crisis: Civilization in Decadence' : 'Civic Trust is eroding', ev, 'war');
     else if (/Saving Grace realized|Approaching Type III: Civic Trust/.test(ev)) send(n, 'The Accord of Embers', /Saving Grace/.test(ev) ? 'Saving Grace realized' : 'Civic Trust & Decadence', ev, 'report');
     else if (/reached|Third Ascension/.test(ev)) send(n, 'The Accord of Embers', 'A new age', ev, 'report');

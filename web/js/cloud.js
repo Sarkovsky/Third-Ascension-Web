@@ -5,7 +5,7 @@ import { ensureMarket, newMarket, tick, shock, catchUp } from './market.js';
 
 const V = '11.4.0';
 const CDN = `https://www.gstatic.com/firebasejs/${V}`;
-const LK = { nation: 'ta.nation.v1', market: 'ta.market.v1' };
+const LK = { nation: 'ta.nation.v1', market: 'ta.market.v1', legacy: 'ta.legacy.v1' };
 const ls = {
   get(k) { try { const j = localStorage.getItem(k); return j ? JSON.parse(j) : null; } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
@@ -115,6 +115,24 @@ export async function signIn() {
   await fb.A.signInWithPopup(fb.auth, p);
 }
 export async function signOut() { if (fb) await fb.A.signOut(fb.auth); }
+
+/* ---------- legacy / cycles ---------- */
+export function loadLegacy() {
+  const x = ls.get(LK.legacy);
+  return {
+    cycles: Number(x?.cycles) || 0,
+    boons: Array.isArray(x?.boons) ? [...new Set(x.boons)] : [],
+    hall: Array.isArray(x?.hall) ? x.hall.slice(0, 12) : [],
+  };
+}
+export function saveLegacy(legacy) {
+  if (!legacy) return;
+  ls.set(LK.legacy, {
+    cycles: Number(legacy.cycles) || 0,
+    boons: Array.isArray(legacy.boons) ? [...new Set(legacy.boons)] : [],
+    hall: Array.isArray(legacy.hall) ? legacy.hall.slice(0, 12) : [],
+  });
+}
 
 /* ---------- nation ---------- */
 export async function loadNation() {

@@ -1,4 +1,4 @@
-import { STATS, DOCTRINES, COMMODITIES, RAW_COMMODITIES, PRODUCTS, TIERS, ASCENSION_AT, dispatchMax, DISPATCH_MIN_MS, DISPATCH_MAX_MS, LORE, HOMEWORLDS, FOUNDING, TIPS, PROJECTS, PROJECTS_PER_TIER, SHIPS, MISSIONS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, siteSlots, PLANTS, PLANT_MAX_LVL, FUEL_PER_SHIPS } from './content.js';
+import { STATS, DOCTRINES, COMMODITIES, RAW_COMMODITIES, PRODUCTS, TIERS, ASCENSION_AT, dispatchMax, DISPATCH_MIN_MS, DISPATCH_MAX_MS, LORE, HOMEWORLDS, FOUNDING, TIPS, PROJECTS, HORIZON_WORKS, LONG_DAWN_CRISES, LEGACY_BOONS, PROJECTS_PER_TIER, SHIPS, MISSIONS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, siteSlots, PLANTS, PLANT_MAX_LVL, FUEL_PER_SHIPS } from './content.js';
 import * as M from './comms.js';
 import { quote, trade } from './market.js';
 import { TYPES, count, fleetLine } from './combat.js';
@@ -12,7 +12,7 @@ const sign = x => (x > 0 ? '+' : '') + x;
 const CN = Object.fromEntries(COMMODITIES.map(c => [c.id, c]));
 
 const S = { data: null, nation: null, market: null, view: 'title', codexFrom: 'title', tab: 'council', comm: 'he3', qty: 10, pickDoc: 'vigil', world: 'gasmoon', answers: [0, 0, 0],
-  draftName: '', busy: false, confirmReset: false, target: null, mission: 'raid', send: { raider: 0, lancer: 0, dread: 0 } };
+  draftName: '', busy: false, confirmReset: false, confirmSeed: false, seedBoon: 'seed_reactor', pendingLegacy: null, target: null, mission: 'raid', send: { raider: 0, lancer: 0, dread: 0 } };
 const fmtDur = ms => {
   const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s` : `${m}m ${String(sec).padStart(2, '0')}s`;
@@ -38,7 +38,13 @@ async function loadData() {
   const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
   return E.indexIssues(JSON.parse(new TextDecoder().decode(buf)));
 }
-const adopt = n => n ? E.migrate(n, S.data) : null;
+const adopt = n => {
+  if (!n) return null;
+  const m = E.migrate(n, S.data);
+  const loc = C.loadLegacy();
+  if ((m.legacy?.cycles || 0) > loc.cycles) C.saveLegacy(m.legacy);
+  return m;
+};
 
 async function boot() {
   try { S.data = await loadData(); } catch { $('boot').textContent = 'The archive failed to load. Check your connection and reload.'; return; }
@@ -73,11 +79,15 @@ function account() {
 }
 
 function vTitle() {
-  const n = S.nation;
+  const n = S.nation, leg = C.loadLegacy();
+  const legBlock = (leg.cycles > 0 || leg.boons.length > 0)
+    ? `<div class="card" style="margin-top:16px"><p class="kicker">Seed Legacy · Cycle ${leg.cycles + 1}</p><p class="small" style="margin:4px 0">Active Boons: <b>${leg.boons.map(id => LEGACY_BOONS.find(b => b.id === id)?.name || id).join(', ') || 'None'}</b></p>${leg.hall.length ? `<p class="small mute" style="margin:0">${leg.hall.length} civilization${leg.hall.length > 1 ? 's' : ''} recorded in the Hall of Ages (latest: ${esc(leg.hall[0].name)}, ${fmt(leg.hall[0].ap)} AP).</p>` : ''}</div>`
+    : '';
   return `<section class="title"><div class="row" style="gap:8px"><p class="kicker">The Long Dark Before the Dawn</p><span class="tag beta">BETA</span></div><h1>Third Ascension</h1>
   <p>Lead a starving civilization up the ladder of energy, from one planet to a galaxy. Every decision moves your people, every decision moves the market, and your rivals are watching.</p>
   <div class="row">${n ? `<button class="pri" data-a="continue">Continue ${esc(n.name)}</button>` : ''}
   <button class="${n ? '' : 'pri'}" data-a="new">New civilization</button><button class="ghost" data-a="codex">Codex</button><a class="btn-ghost" href="guide.html">Field Manual</a></div>
+  ${legBlock}
   <div style="margin-top:22px">${account()}</div></section>`;
 }
 
@@ -97,9 +107,13 @@ function statBars(s) {
 
 /* ---------- founding ---------- */
 function vDoctrine() {
-  const k = S.pickDoc, d = DOCTRINES[k];
+  const k = S.pickDoc, d = DOCTRINES[k], leg = S.pendingLegacy || C.loadLegacy();
+  const legNote = leg.boons.length
+    ? `<div class="ev" style="margin-bottom:10px"><b>Cycle ${leg.cycles + 1} Legacy Boons active:</b> ${leg.boons.map(id => LEGACY_BOONS.find(b => b.id === id)?.name || id).join(' · ')}</div>`
+    : '';
   const q = id => { const x = DOCTRINES[id]; return `<button data-doc="${id}" aria-pressed="${k === id}" style="color:${x.color}"><span class="small mute">${x.axis.join(' · ')}</span><b>${x.name}</b><span class="small" style="color:var(--ink)">${x.title}</span></button>`; };
   return `<div class="grid2"><section class="card"><p class="kicker">Step 1 of 2 · After the Accord of Embers</p><h2>Choose your doctrine</h2>
+  ${legNote}
   <p class="mute small">Who steers the climb, one center or many hands? And do you conserve what is left, or burn it to grow?</p>
   <div class="axislab"><span>Stewardship</span><span>Expansion</span></div>
   <div class="quad">${q('vigil')}${q('forge')}${q('commons')}${q('wayfare')}</div>
@@ -205,6 +219,29 @@ const LBL = { econ: 'Economy', civil: 'Civil Freedom', polit: 'Political Freedom
 const chips = d => Object.entries(d).filter(([, v]) => v).map(([k, v]) => `<span class="chip ${v > 0 ? 'up' : 'dn'}">${sign(Math.round(v * 10) / 10)} ${LBL[k]}</span>`).join('');
 function arrows(d) { return Object.entries(d).filter(([k, v]) => v && k !== 'ap').sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([k, v]) => `<span class="chip ${v > 0 ? 'up' : 'dn'}">${v > 0 ? '▲' : '▼'} ${LBL[k]}</span>`).join(''); }
 
+function vCrisisBanner(n) {
+  if (!n.ascended || !n.crisis) return '';
+  const cr = LONG_DAWN_CRISES.find(x => x.id === n.crisis.id);
+  if (!cr) return '';
+  const left = Math.max(0, n.crisis.deadline - n.turn);
+  return `<section class="card crisis">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <p class="kicker" style="color:#e7a6ff">Long Dawn Crisis · Post-Ascension</p>
+      <span class="tag f">${left} turn${left === 1 ? '' : 's'} left</span>
+    </div>
+    <h3>${esc(cr.title)}</h3>
+    <p>${esc(cr.prompt)}</p>
+    ${cr.o.map((o, idx) => {
+      const miss = [];
+      if ((o.cost?.lm || 0) > n.treasury) miss.push(`${fmt(o.cost.lm - n.treasury)} Lm`);
+      for (const c of COMMODITIES) if ((o.cost?.[c.id] || 0) > n.hold[c.id].q) miss.push(`${o.cost[c.id] - n.hold[c.id].q} ${c.short}`);
+      if (o.minFleet && count(n.fleet) < o.minFleet) miss.push(`${o.minFleet}+ ships`);
+      const costTxt = o.cost && Object.keys(o.cost).length ? costLine(o.cost) : 'No upfront cost';
+      return `<button class="opt ${miss.length ? 'locked' : ''}" data-crisis="${idx}" ${miss.length ? 'disabled' : ''}><b>${idx + 1}</b>${esc(o.label)}<span class="chips"><span class="chip c">${esc(costTxt)}</span><span class="chip adv">${esc(o.note)}</span></span>${miss.length ? `<span class="need">Needs ${esc(miss.join(', '))}</span>` : ''}</button>`;
+    }).join('')}
+  </section>`;
+}
+
 function vRecess(n, warn) {
   const left = E.nextDispatchIn(n), cap = dispatchMax(n.tier);
   const fmtBound = ms => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`; };
@@ -223,7 +260,7 @@ function vRecess(n, warn) {
     </div>`;
   };
   const prodTxt = RAW_COMMODITIES.filter(c => out[c.id]).map(c => `+${out[c.id]} ${c.short}`).join(', ') || 'none';
-  const main = `${warn}
+  const main = `${warn}${vCrisisBanner(n)}
   <section class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:6px">
       <p class="kicker">Council in Recess</p>
@@ -269,7 +306,7 @@ function vCouncil() {
   const i = S.data.byId.get(n.issue.id), mode = pref.hints, adv = mode === 'advisors' ? E.advise(n, i) : [];
   const emerg = E.emergency(n, i);
   const tip = n.turn < TIPS.length ? `<div class="card tip"><b>Tip ${n.turn + 1} of ${TIPS.length}.</b> ${esc(TIPS[n.turn])}</div>` : '';
-  const main = `${warn}${tip}<article class="card issue"><div class="meta"><span class="tag ${i.c === 'Decadence' ? 'dec-tag' : ''}">${esc(i.c)}</span><span>${TIERS[i.t - 1].name}</span>${n.issue.follow ? '<span class="tag f">Follow-up</span>' : ''}<span>Dispatch ${n.turn + 1}</span></div>
+  const main = `${warn}${vCrisisBanner(n)}${tip}<article class="card issue"><div class="meta"><span class="tag ${i.c === 'Decadence' ? 'dec-tag' : ''}">${esc(i.c)}</span><span>${TIERS[i.t - 1].name}</span>${n.issue.follow ? '<span class="tag f">Follow-up</span>' : ''}<span>Dispatch ${n.turn + 1}</span></div>
   <h2>${esc(i.ti)}</h2><p>${esc(i.p)}</p>
   ${i.o.map((o, j) => { const { d, bonusLumen } = E.effectiveDeltas(n, i, o), pd = E.projected(n, d), de = E.decadenceEffect(n, i, o);
     const who = adv.filter(a => a.pick === j).map(a => a.name);
@@ -405,12 +442,17 @@ function vExtractors() {
 }
 function vPlants() {
   const n = S.nation;
+  const riteLockHtml = !n.ascended ? `<div class="row" style="justify-content:space-between;padding:10px 12px;border-radius:10px;background:#0f1828;border:1px solid var(--line);margin-bottom:10px">
+    <div style="flex:1 1 240px"><b>Rite Stockpile Lock</b><br><span class="small mute">${n.protectRite ? 'ON — Auto-run plants pause before spending stocks reserved for your next Ascension Rite.' : 'OFF — Auto-run plants consume all available stock up to facility level.'}</span></div>
+    <button class="${n.protectRite ? 'pri' : 'ghost'}" data-a="protectrite">${n.protectRite ? 'Lock: ON' : 'Lock: OFF'}</button>
+  </div>` : '';
   const rows = Object.values(PLANTS).map(p => {
     const c = CN[p.id], st = n.plants?.[p.id] || { lvl: 0, auto: false };
     const locked = p.tier > n.tier, feeLm = E.mfgFee(n, p.id), yld = Math.round(E.mfgYieldRate(n, p.id) * 100);
     const inVal = Object.entries(p.in).reduce((s, [k, v]) => s + v * S.market.p[k], 0);
     const px = S.market.p[p.id], margin = px - inVal - feeLm;
     const upErr = E.canBuildPlant(n, p.id), maxB = E.maxManufacture(n, p.id);
+    const safeAuto = E.safeAutoBatches(n, p.id);
     const upCost = st.lvl < PLANT_MAX_LVL ? costLine(E.plantCost(p.id, st.lvl + 1)) : '';
     const recipeTxt = `${costLine({ ...p.in, lm: feeLm })} → 1 ${c.short}`;
     let ctrl = '';
@@ -423,6 +465,7 @@ function vPlants() {
         <button data-mfg="${p.id}" data-batch="5" ${maxB < 5 ? 'disabled' : ''}>×5</button>
         <button data-mfg="${p.id}" data-batch="${Math.max(1, maxB)}" ${maxB < 1 ? 'disabled' : ''}>×Max (${maxB})</button>
         <button class="${st.auto ? 'pri' : 'ghost'}" data-plant-auto="${p.id}">${st.auto ? `Auto: ON (${st.lvl}/turn)` : 'Auto: OFF'}</button>
+        ${st.auto && n.protectRite && !n.ascended && safeAuto === 0 && maxB > 0 ? '<span class="tag dec-strained">Paused for Rite</span>' : ''}
         ${st.lvl < PLANT_MAX_LVL ? `<button class="ghost" data-plant-up="${p.id}" ${upErr ? 'disabled' : ''}>Lv ${st.lvl + 1} · ${upCost}</button>` : '<span class="tag">Max level</span>'}`;
     }
     return `<div class="plant ${locked ? 'locked' : ''}">
@@ -436,25 +479,29 @@ function vPlants() {
   }).join('');
   return `<section class="card"><h2>Metallurgy &amp; Industrial Plants</h2>
   <p>Upgrade raw materials into high-value industrial products for market profit, advanced projects, and Type III / Third Ascension rites. Upgrading facilities cuts processing fees and boosts metallurgical recovery yield.</p>
-  ${rows}</section>`;
+  ${riteLockHtml}${rows}</section>`;
 }
 function vBuild() { return `<div class="grid2"><div>${vExtractors()}${vPlants()}</div><div>${vProjects()}</div></div>`; }
 function vProjects() {
   const n = S.nation, b = n.projects.building, ready = E.tierReady(n);
   const cur = n.tier < 3 ? `To reach ${TIERS[n.tier].name}: ${fmt(ready.need)} AP ${ready.ap ? '(done)' : `(you have ${fmt(n.ap)})`} and ${PROJECTS_PER_TIER} working ${TIERS[n.tier - 1].name} projects${ready.proj ? ' (done)' : ''}.`
-    : n.ascended ? 'The Third Ascension is complete.' : `For the Third Ascension: ${fmt(ASCENSION_AT)} AP and ${PROJECTS_PER_TIER} working Type III projects.`;
+    : n.ascended ? 'The Third Ascension is complete. Extragalactic Horizon Works are open below.' : `For the Third Ascension: ${fmt(ASCENSION_AT)} AP and ${PROJECTS_PER_TIER} working Type III projects.`;
   const rite = n.ascended ? '' : `<p>The ascension rite consumes ${Object.entries(E.riteFor(n)).map(([k, v]) => `<b class="${n.hold[k].q >= v ? 'up' : 'dn'}">${fmt(n.hold[k].q)}/${v} ${CN[k].short}</b>`).join(' · ')}.</p>`;
   const card = p => {
     const st = E.projectStatus(n, p), err = st === 'available' ? E.canBuild(n, p) : '';
+    const lockMsg = p.t === 4 ? 'Unlocks after Third Ascension' : `Unlocks at ${TIERS[p.t - 1].name}`;
     const btn = st === 'available' ? `<button class="${err ? '' : 'pri'}" data-build="${p.id}" ${err ? 'disabled' : ''}>Build</button>${err ? `<span class="small mute">${esc(err)}</span>` : ''}`
       : st === 'building' ? `<span class="tag">Building · ${b.left} turn${b.left > 1 ? 's' : ''} left</span>`
       : st === 'done' ? '<span class="tag" style="color:var(--good)">Working</span>'
-      : st === 'disabled' ? `<span class="tag f">Damaged</span><button data-repair="${p.id}">Repair · ${fmt(Math.round(p.cost.lm * 0.4))} Lm</button>` : `<span class="small mute">Unlocks at ${TIERS[p.t - 1].name}</span>`;
+      : st === 'disabled' ? `<span class="tag f">Damaged</span><button data-repair="${p.id}">Repair · ${fmt(Math.round(p.cost.lm * 0.4))} Lm</button>` : `<span class="small mute">${lockMsg}</span>`;
     return `<div class="proj ${st}"><div><b>${esc(p.name)}</b><br><span class="small">${esc(p.desc)}</span><br><span class="small mute">${costLine(p.cost)} · ${p.turns} turns</span></div><div class="row">${btn}</div></div>`;
   };
   return `<section class="card"><h2>Projects</h2><p>${cur}</p>${rite}<p class="small mute">One project builds at a time. Pick the ones that fit your path: energy, trade or war. Damaged projects stop working until repaired.</p>
   ${b ? `<div class="ev">Under construction: <b>${esc(E.projectById(b.id).name)}</b>, ${b.left} turn${b.left > 1 ? 's' : ''} left.</div>` : ''}</section>
   ${[1, 2, 3].map(t => `<section class="card"><h3>${TIERS[t - 1].name} · ${TIERS[t - 1].sub}</h3>${PROJECTS.filter(p => p.t === t).map(card).join('')}</section>`).join('')}
+  <section class="card horizon-card"><div class="row" style="justify-content:space-between;margin-bottom:4px"><h3>Extragalactic Horizon Works</h3><span class="tag">${n.ascended ? 'Ascended · Unlocked' : 'Post-Ascension'}</span></div>
+  <p class="small mute">Endgame works built beyond the Third Ascension to end Type III energy bleed, surge passive AP, and seed the Void Ark.</p>
+  ${HORIZON_WORKS.map(card).join('')}</section>
   <section class="card"><h3>Fund the Ascension</h3><p class="small">Turn Lumen straight into progress: ${E.AP_COST * n.tier} Lumen per Ascension Point at ${TIERS[n.tier - 1].name}.</p>
   <div class="row">${[10, 50].map(p => { const lm = p * E.AP_COST * n.tier, an = E.fundAnti(n, p); return `<button data-fund="${p}" ${lm > n.treasury || an > n.hold.anti.q ? 'disabled' : ''}>+${p} AP · ${fmt(lm)} Lm, ${an} Anti</button>`; }).join('')}</div>
   <p class="small mute">Lumen is an in-game currency only. It can't be bought, sold or cashed out.</p></section>`;
@@ -467,9 +514,29 @@ function vFleet() {
     return `<div class="proj"><div><b>${s.name}</b> · you have ${n.fleet[t]}<br><span class="small">Attack ${s.atk} · Hull ${s.hp} · strong against ${SHIPS[s.beats].name}s · upkeep ${s.upkeep} Lm</span><br><span class="small mute">${costLine(c)}</span></div>
     <div class="row">${[1, 5].map(q => `<button data-ship="${t}" data-n="${q}" ${E.canBuy(n, t, q) ? 'disabled' : ''}>+${q}</button>`).join('')}</div></div>`; };
   const rv = S.target && n.rivals.find(r => r.id === S.target);
-  const rivals = n.rivals.map(r => { const Q = E.rivalPower(r), inRange = Q >= P * 0.5 && Q <= P * 2;
-    return `<div class="proj"><div><b style="color:${DOCTRINES[r.doctrine].color}">${esc(r.name)}</b><br><span class="small">Power ${fmt(Q)} · ${count(r.fleet)} ships · produces ${CN[r.prod].short} · hostility ${Math.round(r.hostility)}</span>${r.calmUntil > n.turn ? `<br><span class="small up">Blockaded for ${r.calmUntil - n.turn} turns</span>` : ''}</div>
-    <div class="row">${yard ? `<button data-target="${r.id}" ${inRange ? '' : 'disabled'}>${inRange ? 'Plan attack' : Q < P * 0.5 ? 'Too weak' : 'Too strong'}</button>` : ''}</div></div>`; }).join('');
+  const rivals = n.rivals.map(r => {
+    const Q = E.rivalPower(r), inRange = Q >= P * 0.5 && Q <= P * 2;
+    const isFed = r.status === 'federated', isVas = r.status === 'vassal', isPact = r.status === 'pact' && r.pactUntil > n.turn;
+    const statusBadge = isFed
+      ? '<span class="tag dip-fed">Accord Member · +2 AP/turn</span>'
+      : isVas
+        ? `<span class="tag dip-vas">Vassal · +${120 * n.tier} Lm &amp; +${2 * n.tier} ${CN[r.prod].short}/turn</span>`
+        : isPact
+          ? `<span class="tag dip-pact">Pact · ${r.pactUntil - n.turn} turns left</span>`
+          : '';
+    const atkBtn = !yard ? '' : isFed || isVas
+      ? ''
+      : isPact
+        ? '<button disabled>Under Pact</button>'
+        : `<button data-target="${r.id}" ${inRange ? '' : 'disabled'}>${inRange ? 'Plan attack' : Q < P * 0.5 ? 'Too weak' : 'Too strong'}</button>`;
+    const pactErr = E.canPact(n, r), fedErr = E.canFederate(n, r), subErr = E.canSubjugate(n, r);
+    const dipBtns = (!isFed && !isVas && !isPact ? `<button class="ghost" data-pact="${r.id}" ${pactErr ? `disabled title="${esc(pactErr)}"` : ''}>Pact · ${costLine(E.pactCost(n, r))}</button>` : '')
+      + ((n.tier >= 3 || n.ascended) && !isFed && !isVas
+        ? `<button class="ghost" data-federate="${r.id}" ${fedErr ? `disabled title="${esc(fedErr)}"` : ''}>Federate</button><button class="ghost" data-subjugate="${r.id}" ${subErr ? `disabled title="${esc(subErr)}"` : ''}>Subjugate</button>`
+        : '');
+    return `<div class="proj"><div><b style="color:${DOCTRINES[r.doctrine].color}">${esc(r.name)}</b> ${statusBadge}<br><span class="small">Power ${fmt(Q)} · ${count(r.fleet)} ships · produces ${CN[r.prod].short} · hostility ${Math.round(r.hostility)}</span>${r.calmUntil > n.turn ? `<br><span class="small up">Blockaded for ${r.calmUntil - n.turn} turns</span>` : ''}</div>
+    <div class="row">${atkBtn}${dipBtns}</div></div>`;
+  }).join('');
   const plan = rv ? (() => { const err = E.canLaunch(n, rv, S.mission, S.send);
     return `<section class="card" id="plan"><h3>Attack ${esc(rv.name)}</h3><p class="small mute">Their fleet: ${fleetLine(rv.fleet)}. Your power ${fmt(P)}, theirs ${fmt(E.rivalPower(rv))}.</p>
     <div class="row">${Object.entries(MISSIONS).map(([k, x]) => `<button data-mission="${k}" aria-pressed="${S.mission === k}" class="${S.mission === k ? 'pri' : ''}">${x.name}</button>`).join('')}</div>
@@ -478,7 +545,7 @@ function vFleet() {
     <p class="small mute">Fuel: 1 Helium-3 per 4 ships (you have ${n.hold.he3.q}). Arrives in ${Math.max(1, 2 + m.travel)} turns.${n.stats.civil > 60 ? ' War weariness: −2 Stability when you launch.' : ''}</p>
     <div class="row"><button class="pri" data-a="launch" ${err ? 'disabled' : ''}>Launch</button><button class="ghost" data-a="all">Send everything</button><button class="ghost" data-a="cancelplan">Cancel</button></div><p class="small dn" id="planerr">${esc(err)}</p></section>`; })() : '';
   return `<div class="grid2"><section class="card"><h2>Fleet</h2>
-  <p class="small">Home guard: ${fleetLine(guard)}, always defending and never lost for good. Defence ×${E.defenceMod(n).toFixed(2)}, attack ×${E.attackMod(n).toFixed(2)} (morale from Stability).</p>
+  <p class="small">Home guard: ${fleetLine(guard)}, always defending and never lost for good. Defence ×${E.defenceMod(n).toFixed(2)}, attack ×${E.attackMod(n).toFixed(2)} (morale from Stability). Raid Vaults shield <b>${Math.round(E.vaultRatio(n) * 100)}%</b> of loot.</p>
   ${n.turn <= PROTECT_TURNS ? `<p class="small up">Founding protection: rivals can't attack you until turn ${PROTECT_TURNS + 1}.</p>` : n.shieldUntil > n.turn ? `<p class="small up">Shielded after the last attack for ${n.shieldUntil - n.turn} turns.</p>` : ''}
   ${yard ? `<p class="small mute">Ships ${count(n.fleet) + E.inTransit(n)} / ${E.fleetCap(n)} · upkeep ${E.upkeep(n)} Lm and ${Math.ceil(count(n.fleet) / FUEL_PER_SHIPS)} He-3 a turn (you hold ${n.hold.he3.q}).</p>${n.fuelStarved ? '<p class="small dn">Out of fuel: attack and defence are down by a quarter.</p>' : ''}${TYPES.map(shipRow).join('')}` : '<p>Build a <b>Naval Yard</b> in Projects to commission ships and launch missions. Until then, your home guard and a Planetary Shield are your defence.</p>'}</section>
   <section class="card"><h2>Threats and missions</h2>
@@ -486,7 +553,7 @@ function vFleet() {
   ${n.missions.map(x => `<div class="ev">Your ${x.kind} on ${esc(n.rivals.find(r => r.id === x.rv).name)} (${fleetLine(x.ships)}) arrives in ${x.arrive - n.turn} turn${x.arrive - n.turn > 1 ? 's' : ''}.</div>`).join('')}
   <p class="small mute">Raiders beat Dreadnoughts, Lancers beat Raiders, Dreadnoughts beat Lancers.</p></section>
   ${plan}
-  <section class="card"><h2>Rival nations</h2><p class="small mute">You can attack nations with between half and double your power (${fmt(P)}).</p>${rivals}</section>
+  <section class="card"><h2>Rival nations</h2><p class="small mute">Attack nations within 50%–200% of your power (${fmt(P)}), or sign 10-turn non-aggression pacts. ${(n.tier >= 3 || n.ascended) ? 'In Type III+, Federate peaceful neighbors (4,500 Lm, 3 Cryo-Cond, 2 Phase Cores · Hostility ≤ 35 · Trust ≥ 60) or Subjugate weaker rivals (20 He-3 · 1.35× power).' : ''}</p>${rivals}</section>
   <section class="card"><h2>Battle reports</h2>${n.reports.length ? n.reports.map(r => `<div class="log"><span class="small mute">Turn ${r.t}</span> <b class="${r.win ? 'up' : 'dn'}">${esc(r.title)}</b>${r.lines.map(l => `<br><span class="small">${esc(l)}</span>`).join('')}</div>`).join('') : '<p class="mute">No battles yet.</p>'}</section></div>`;
 }
 
@@ -600,6 +667,33 @@ function vDecadenceCard(n) {
     <div class="sbar"><span>Decadence Index</span><div class="bar"><i style="width:${n.decadence}%;background:${n.decadence >= 65 ? 'var(--bad)' : n.decadence >= 35 ? '#ffd27a' : 'var(--cold)'}"></i></div><span>${Math.round(n.decadence)}</span></div>
   </section>`;
 }
+function vLegacyCard(n) {
+  const leg = n.legacy || { cycles: 0, boons: [], hall: [] };
+  const canSeed = E.canSeedExpedition(n);
+  if (!canSeed && !leg.boons.length && !leg.hall.length && leg.cycles === 0) return '';
+  const boonRow = leg.boons.length
+    ? `<p class="small"><b>Active Legacy Boons:</b> ${leg.boons.map(id => `<span class="tag">${esc(LEGACY_BOONS.find(b => b.id === id)?.name || id)}</span>`).join(' ')}</p>`
+    : '';
+  const seedBlock = canSeed ? `<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+    <h3>Seed Expedition · New Cycle</h3>
+    <p class="small mute">Your civilization is ready to launch an Extragalactic Seed Expedition. Choose one Legacy Boon to carry permanently into Cycle ${leg.cycles + 2} (your Hall of Ages record carries forward too).</p>
+    <div class="boon-grid">${LEGACY_BOONS.map(b => {
+      const owned = leg.boons.includes(b.id);
+      return `<button class="boon-btn" data-boon="${b.id}" aria-pressed="${S.seedBoon === b.id}"><b>${esc(b.name)}${owned ? ' <span class="tag" style="color:var(--good)">Active</span>' : ''}</b><span class="small mute">${esc(b.desc)}</span></button>`;
+    }).join('')}</div>
+    <div class="row" style="margin-top:10px"><button class="pri" data-a="seed">${S.confirmSeed ? 'Tap again to launch Seed Expedition' : `Launch Seed Expedition (${LEGACY_BOONS.find(b => b.id === S.seedBoon)?.name})`}</button></div>
+  </div>` : '';
+  const hallBlock = leg.hall.length ? `<div style="margin-top:14px"><h3>Hall of Ages</h3><div class="scroll"><table><thead><tr><th>Civilization</th><th>Doctrine</th><th class="n">Turns</th><th class="n">AP</th><th class="n">Crises</th><th>Boon</th></tr></thead><tbody>
+    ${leg.hall.map(h => `<tr><td>${esc(h.name)}</td><td class="small">${esc(DOCTRINES[h.doctrine]?.name || h.doctrine)}</td><td class="n">${fmt(h.turns)}</td><td class="n">${fmt(h.ap)}</td><td class="n">${fmt(h.crises || 0)}</td><td class="small">${esc(LEGACY_BOONS.find(b => b.id === h.boon)?.name || '–')}</td></tr>`).join('')}
+  </tbody></table></div></div>` : '';
+  return `<section class="card" style="grid-column:1/-1">
+    <div class="row" style="justify-content:space-between;margin-bottom:4px">
+      <h2>Seed Legacy &amp; Hall of Ages</h2>
+      <span class="tag">Cycle ${leg.cycles + 1}</span>
+    </div>
+    ${boonRow}${seedBlock}${hallBlock}
+  </section>`;
+}
 function vNation() {
   const n = S.nation, d = DOCTRINES[n.doctrine], w = HOMEWORLDS[n.world];
   const steps = [...TIERS.map(t => ({ name: t.name, sub: t.sub, at: E.tierAt(n, t.n), on: n.tier >= t.n })), { name: 'Ascension', sub: 'Galaxy', at: ASCENSION_AT, on: n.ascended }];
@@ -611,6 +705,7 @@ function vNation() {
   <h3 style="margin-top:16px">The climb</h3><div class="ladder">${steps.map(s => `<div class="${s.on ? 'on' : ''}"><b>${s.name}</b>${s.sub}<br><span class="mute">${fmt(s.at)} AP</span></div>`).join('')}</div>
   <p class="small mute">Each step also needs ${PROJECTS_PER_TIER} working projects from the stage before it.</p></section>
   ${vDecadenceCard(n)}
+  ${vLegacyCard(n)}
   ${vDossier(n)}
   <section class="card"><h2>Chronicle</h2>${n.log.slice(0, 25).map(l => `<div class="log"><span class="small mute">Turn ${l.t}</span> ${esc(l.text)}</div>`).join('') || '<p class="mute">No entries yet.</p>'}</section>
   <section class="card"><h2>Settings</h2>${account()}
@@ -632,7 +727,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const n = S.nation, ds = b.dataset;
   if (ds.tab) {
-    S.tab = ds.tab; S.confirmReset = false;
+    S.tab = ds.tab; S.confirmReset = false; S.confirmSeed = false;
     if (ds.tab === 'market') C.getMarket().then(m => { S.market = m; if (S.view === 'game' && S.tab === 'market') render(); }).catch(() => {});
     render(); scrollTo(0, 0); return;
   }
@@ -649,7 +744,9 @@ document.addEventListener('click', async e => {
   if (ds.trade) return doTrade(ds.trade);
   if (ds.hints) { pref.hints = ds.hints; render(); return; }
   if (ds.bypass !== undefined) { pref.bypass = ds.bypass === '1'; render(); toast(pref.bypass ? 'Beta dispatch bypass enabled.' : 'Variable 30m–1h 30m dispatch cooldown enabled.'); return; }
+  if (ds.boon) { S.seedBoon = ds.boon; S.confirmSeed = false; render(); return; }
   const act = async (err, ok) => { if (err) toast(err); else { await persist(); if (ok) toast(ok); } render(); };
+  if (ds.crisis !== undefined) return act(E.resolveCrisis(n, +ds.crisis), 'Long Dawn Crisis resolved');
   if (ds.fund) return act(E.fundAP(n, +ds.fund), `+${ds.fund} Ascension Points`);
   if (ds.build) return act(E.build(n, ds.build), 'Construction begins');
   if (ds.site) return act(E.buildSite(n, ds.site), `${EXTRACTORS[ds.site].name} opened`);
@@ -665,7 +762,11 @@ document.addEventListener('click', async e => {
   if (ds.ship) return act(E.buyShips(n, ds.ship, +ds.n), `Commissioned ${ds.n} ${SHIPS[ds.ship].name}${+ds.n > 1 ? 's' : ''}`);
   if (ds.target) { S.target = ds.target; S.send = { ...n.fleet }; render(); $('plan')?.scrollIntoView({ block: 'start' }); return; }
   if (ds.mission) { S.mission = ds.mission; render(); $('plan')?.scrollIntoView({ block: 'start' }); return; }
+  if (ds.pact) return act(E.signPact(n, ds.pact), '10-turn non-aggression pact signed');
+  if (ds.federate) return act(E.federate(n, ds.federate), 'Faction joined your Galactic Accord (+25 AP)');
+  if (ds.subjugate) return act(E.subjugate(n, ds.subjugate), 'Faction swore tributary fealty (+15 AP)');
   const a = ds.a;
+  if (a === 'protectrite') { const on = E.toggleProtectRite(n); return act('', on ? 'Rite stockpile lock enabled' : 'Rite stockpile lock disabled'); }
   if (a === 'launch') { const err = E.launch(n, S.target, S.mission, S.send); if (!err) S.target = null; return act(err, 'Fleet launched'); }
   if (a === 'all') { S.send = { ...n.fleet }; render(); $('plan')?.scrollIntoView({ block: 'start' }); }
   if (a === 'cancelplan') { S.target = null; render(); }
@@ -673,14 +774,31 @@ document.addEventListener('click', async e => {
   if (a === 'continue') { S.view = 'game'; S.tab = 'council'; render(); scrollTo(0, 0); }
   if (a === 'new') { S.view = 'lore'; render(); scrollTo(0, 0); }
   if (a === 'codex') { S.codexFrom = S.view === 'game' ? 'game' : 'title'; S.view = 'codex'; render(); scrollTo(0, 0); }
-  if (a === 'title') { S.view = 'title'; S.confirmReset = false; render(); scrollTo(0, 0); }
+  if (a === 'title') { S.view = 'title'; S.confirmReset = false; S.confirmSeed = false; render(); scrollTo(0, 0); }
   if (a === 'todoctrine') { S.view = 'doctrine'; render(); scrollTo(0, 0); }
   if (a === 'next') { n.showLast = false; persist(); render(); scrollTo(0, 0); }
   if (a === 'found') {
-    S.nation = E.newNation(S.draftName, S.pickDoc, S.world, S.answers, S.data);
+    const leg = S.pendingLegacy || C.loadLegacy();
+    S.nation = E.newNation(S.draftName, S.pickDoc, S.world, S.answers, S.data, Math.random, leg);
+    S.pendingLegacy = null;
+    C.saveLegacy(S.nation.legacy);
     E.log(S.nation, `${S.draftName} signs the Accord of Embers under ${DOCTRINES[S.pickDoc].name}, from a ${HOMEWORLDS[S.world].name}.`, 'event');
     S.nation.issue = E.drawIssue(S.nation, S.data, S.market); M.welcome(S.nation, S.market);
     await persist(); S.view = 'game'; S.tab = 'council'; render(); scrollTo(0, 0);
+  }
+  if (a === 'seed') {
+    if (!S.confirmSeed) { S.confirmSeed = true; render(); return; }
+    const leg = E.buildLegacyPayload(n, S.seedBoon);
+    C.saveLegacy(leg);
+    S.pendingLegacy = leg;
+    S.confirmSeed = false;
+    await C.deleteNation().catch(() => {});
+    if (!C.isShared()) C.resetLocalMarket();
+    S.nation = null;
+    S.market = await C.getMarket();
+    S.view = 'lore';
+    toast(`Seed Expedition launched into Cycle ${leg.cycles + 1}!`);
+    render(); scrollTo(0, 0);
   }
   if (a === 'signin') { try { await C.signIn(); } catch (err) { toast(err.message || 'Sign-in failed.'); } }
   if (a === 'signout') { await C.signOut(); C.watchMarket(null); S.nation = adopt(C.localNation()); S.market = await C.getMarket(); S.view = 'title'; render(); }

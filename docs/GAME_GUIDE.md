@@ -96,7 +96,7 @@ Extractors are built in **Build → Extractors** (up to **4 sites at Type I**, *
 | **Antimatter Cells** | `Antimatter` | 260 Lm | Antimatter Refinery | 420 Lm, 4 Alloys, 2 He-3 | Dispatches, high-tier ships, funding AP, refining, Rites |
 
 ### Manufactured Products (Refined in Industrial Plants)
-Metallurgy & Industrial Plants (**Build → Metallurgy & Industrial Plants**) convert raw materials and Lumen into high-value manufactured goods. Plants can be crafted manually (`×1`, `×5`, `×Max`), toggled to **Auto-run** each turn (up to their facility level in batches), and upgraded up to **Level 5** to lower processing fees and boost recovery yield.
+Metallurgy & Industrial Plants (**Build → Metallurgy & Industrial Plants**) convert raw materials and Lumen into high-value manufactured goods. Plants can be crafted manually (`×1`, `×5`, `×Max`), toggled to **Auto-run** each turn (up to their facility level in batches), and upgraded up to **Level 5** to lower processing fees and boost recovery yield. Enable the **Rite Stockpile Lock** (on by default) so auto-run facilities automatically pause before consuming materials reserved for your next Ascension Rite.
 
 | Product | Short Name | Base Value | Unlocks | Facility | Build Cost | Recipe (per unit) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -140,7 +140,7 @@ Only **one project** can be under construction at a time. Projects damaged by un
 | **Gate Exchange** | 1,000 Lm, 10 DM Ore | 3 turns | Market fee −0.5%, +1 homeworld production |
 | **Metallurgical Guildhouse** | 1,100 Lm, 16 Alloys, 6 He-3 | 3 turns | Manufacturing fees −20%, +1 AP/turn |
 | **Naval Yard** | 1,200 Lm, 20 Alloys | 4 turns | Unlocks ship commissioning and fleet missions |
-| **Planetary Shield** | 1,400 Lm, 10 Alloys, 6 Antimatter | 4 turns | Fleet defense +30% |
+| **Planetary Shield** | 1,400 Lm, 10 Alloys, 6 Antimatter | 4 turns | Fleet defense +30%, Raid Vault protection +45% (70% total) |
 | **Deep Archive** | 900 Lm, 8 He-3 | 3 turns | +3 AP/turn |
 
 ### Type II — Stellar Projects
@@ -157,13 +157,21 @@ Only **one project** can be under construction at a time. Projects damaged by un
 | Project | Cost | Time | Effect |
 | --- | --- | --- | --- |
 | **Keystone Gate** | 8,000 Lm, 60 DM Ore | 8 turns | +12 AP/turn |
-| **Galactic Grid** | 7,000 Lm, 45 He-3 | 7 turns | +15 Energy (once), income +25% |
+| **Galactic Grid** | 7,000 Lm, 45 He-3 | 7 turns | +15 Energy (once), income +25%, cuts Type II/III energy drain in half |
 | **Transmutation Nexus** | 7,500 Lm, 3 AM Drives, 2 Meta-Alloys | 7 turns | Income +20%, +25% industrial yield, +10 AP/turn |
 | **Matrioshka Archive** | 6,500 Lm, 30 Antimatter | 7 turns | +10 AP/turn |
 | **Hegemony Fleet** | 7,000 Lm, 60 Alloys, 22 Antimatter | 7 turns | Attack +30%, defense +30% |
 
-### Fund the Ascension
-In **Build → Projects**, you can also convert Lumen and Antimatter Cells directly into **+10 AP** or **+50 AP** increments (cost scales with your current Civilization Type).
+### Extragalactic Horizon Works *(Unlocks after Third Ascension)*
+| Project | Cost | Time | Effect |
+| --- | --- | --- | --- |
+| **Intergalactic Gate** | 18,000 Lm, 8 Cryo-Cond, 6 AM Drives, 5 Meta-Alloys | 6 turns | +18 AP/turn, income +20%, market fee −0.2% |
+| **Zero-Point Array** | 20,000 Lm, 8 Phase Cores, 5 AM Drives, 80 Antimatter | 6 turns | +25 Energy (once), stops tier energy drain, +12 AP/turn |
+| **Void Ark** | 28,000 Lm, 120 He-3, 80 Antimatter, 8 AM Drives, 8 Meta-Alloys | 8 turns | +25 AP/turn, attack & defense +35%, primes Seed Expedition |
+
+### Fund the Ascension & Post-Ascension Cycles
+- **Fund the Ascension:** In **Build → Projects**, convert Lumen and Antimatter Cells directly into **+10 AP** or **+50 AP** increments (cost scales with your current Civilization Type).
+- **Long Dawn Crises & Seed Expeditions:** After completing Third Ascension, periodic **Long Dawn Crises** appear on the Council banner and can be resolved without spending a dispatch. Building the **Void Ark** (or reaching **3,500 AP**) lets you launch a **Seed Expedition** from **Nation**, carrying a permanent **Legacy Boon** and your **Hall of Ages** record into a new Cycle.
 
 ---
 
@@ -180,10 +188,12 @@ Every ship class beats one counterpart (+50% damage dealt) and is weak to anothe
 | **Lancer** | 110 Lm, 2 Alloys, 1 Antimatter | 7 | 16 | 2 Lm | **Raider** |
 | **Dreadnought** | 260 Lm, 6 Alloys, 2 Antimatter *(208 Lm for Forge)* | 18 | 60 | 6 Lm | **Lancer** |
 
-### Logistics & Combat Rules
-- **Fleet Cap & Home Guard:** Base fleet cap is **30 / 40 / 50 ships** across Types I / II / III (expandable via Fleet Command). Your homeworld always keeps a scaling **Home Guard** that defends without permanent loss.
+### Logistics, Vaults & Diplomacy
+- **Fleet Cap & Home Guard:** Base fleet cap is **30 / 40 / 50 ships** across Types I / II / III (expandable via Fleet Command). Rival fleet scaling caps relative to your stage so fleets remain manageable. Your homeworld always keeps a scaling **Home Guard** that defends without permanent loss.
+- **Raid Vaults:** Your home vaults protect **25%** of treasury and commodities from enemy raids by default (**70%** with Planetary Shield, up to **90%** with Void Vanguard).
 - **Fuel & Upkeep:** Active ships burn **Helium-3** (1 unit per 8 ships per turn) and **Lumen** upkeep every turn. Running out of fuel penalizes combat strength by 25%; negative treasury causes fleet desertion.
 - **Founding Protection & Engagement Range:** New civilizations cannot be attacked for the first **15 turns**. You can only engage rivals whose power falls between **50% and 200%** of yours.
+- **Diplomacy:** Sign **10-turn Non-Aggression Pacts** with hostile factions anytime. In **Type III+**, **Federate** low-hostility rivals into your Galactic Accord (**+25 AP** and **+2 AP/turn**) or **Subjugate** weaker rivals (**+15 AP** and steady Lumen & commodity tribute).
 - **Missions:**
   - **Raid:** Steal part of a rival's treasury and commodity stockpile.
   - **Blockade:** Halts a rival's raids for 6 turns and restricts their export supply (+8% price shock).
