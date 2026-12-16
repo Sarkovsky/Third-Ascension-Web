@@ -83,6 +83,8 @@ export function writeMail(n, data, market, rep, r = Math.random) {
   for (const ev of rep.events) {
     if (/Warning: /.test(ev)) send(n, 'Fleet Marshal', 'Hostile fleet inbound', ev.replace('Warning: ', '') + ' Commission ships or hold reserves of fuel.', 'war');
     else if (/Long Dawn Crisis:/.test(ev)) send(n, 'The Accord of Embers', 'Long Dawn Crisis', ev, 'war');
+    else if (/Accord Summit:/.test(ev)) send(n, 'Accord Secretariat', 'Joint Accord Summit', ev, 'report');
+    else if (/Cycle Focus/.test(ev)) send(n, 'Chronicle Desk', 'Cycle Focus update', ev, 'report');
     else if (/Crisis unattended/.test(ev)) send(n, 'Civic Observatory', 'Crisis unattended', ev, 'war');
     else if (/non-aggression pact/.test(ev)) send(n, 'Office of Intelligence', 'Diplomatic pact expired', ev, 'news');
     else if (/fallen into Decadence|Permanent Decadence|Decadence is rising/.test(ev)) send(n, 'Civic Observatory', /Permanent Decadence/.test(ev) ? 'Permanent Decadence locked in' : /fallen/.test(ev) ? 'Crisis: Civilization in Decadence' : 'Civic Trust is eroding', ev, 'war');

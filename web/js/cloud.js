@@ -122,6 +122,8 @@ export function loadLegacy() {
   return {
     cycles: Number(x?.cycles) || 0,
     boons: Array.isArray(x?.boons) ? [...new Set(x.boons)] : [],
+    challenges: Array.isArray(x?.challenges) ? [...new Set(x.challenges)] : [],
+    nextChallenge: typeof x?.nextChallenge === 'string' ? x.nextChallenge : 'none',
     hall: Array.isArray(x?.hall) ? x.hall.slice(0, 12) : [],
   };
 }
@@ -130,6 +132,8 @@ export function saveLegacy(legacy) {
   ls.set(LK.legacy, {
     cycles: Number(legacy.cycles) || 0,
     boons: Array.isArray(legacy.boons) ? [...new Set(legacy.boons)] : [],
+    challenges: Array.isArray(legacy.challenges) ? [...new Set(legacy.challenges)] : [],
+    nextChallenge: typeof legacy.nextChallenge === 'string' ? legacy.nextChallenge : 'none',
     hall: Array.isArray(legacy.hall) ? legacy.hall.slice(0, 12) : [],
   });
 }

@@ -365,6 +365,10 @@ def main():
         param_rows.append(["Horizon Work", p["id"], p["name"], "Post-Ascension", json.dumps(p["cost"]), f"{p['turns']} turns | {json.dumps(p['fx'])}", p["desc"]])
     for b in C["LEGACY_BOONS"]:
         param_rows.append(["Legacy Boon", b["id"], b["name"], "Seed Cycle", "Seed Expedition", b["id"], b["desc"]])
+    for s in C["ACCORD_SUMMITS"]:
+        param_rows.append(["Accord Summit", s["id"], s["title"], "Federated Ally", "Every 7 turns", f"{len(s['o'])} options", s["prompt"]])
+    for ch in C["CYCLE_CHALLENGES"]:
+        param_rows.append(["Cycle Focus", ch["id"], ch["name"], "Challenge", "Third Ascension", ch["id"], ch["desc"]])
     for sk, sv in C["SHIPS"].items():
         param_rows.append(["Ship", sk, sv["name"], f"Beats {sv['beats']}", json.dumps(sv["cost"]), f"Atk {sv['atk']} | Hull {sv['hp']} | Upkeep {sv['upkeep']} Lm", f"Fuel: 1 He-3 per {C['FUEL_PER_SHIPS']} ships"])
 

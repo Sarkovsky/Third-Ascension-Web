@@ -115,6 +115,7 @@ Metallurgy & Industrial Plants (**Build → Metallurgy & Industrial Plants**) co
 - **Follow-ups:** Certain decisions queue follow-up dispatches turns later (marked with the **Follow-up** tag when they arrive).
 - **Dispatch Categories:** Dispatches cover **Energy**, **Economy**, **Trade**, **Labor**, **Governance**, **Civil Liberties**, **Culture**, **Science**, **Military**, **Security**, **Colonization**, **Society**, **Diplomacy**, **Lattice**, **Metallurgy**, and **Industry**—along with late-stage institutional dispatches that surface as your civilization matures.
 - **Advisors & Hint Modes:** By default (**Advisors** mode), each option displays directional arrows (`▲`/`▼`) for its largest stat effects, commodity impact direction, and which Council advisors endorse it (**Treasurer**, **Speaker**, **Marshal**). You can switch to **Exact numbers** or **None** in **Nation → Settings**.
+- **Status Digest, Guardrails & Audio:** A dismissible **Status Digest** card surfaces active Exchange Buy/Sell calls, grid efficiency alerts, nearly finished projects, paused auto-run plants, and Rite readiness. **Decision Guardrails** (enabled by default in Settings) warn and require a second tap before confirming high-risk options, and **Ambient Space Audio** adds an optional Web Audio drone and tactile SFX cues.
 
 ---
 
@@ -122,7 +123,7 @@ Metallurgy & Industrial Plants (**Build → Metallurgy & Industrial Plants**) co
 
 All **8 commodities and manufactured products** trade on the **Lattice Market**:
 
-- **Live Charts & Portfolio:** View historical price movements, your average cost basis, unrealized P/L, and asset allocation across Lumen and stockpiles.
+- **Live Charts, Portfolio & Quick-Sell Surplus:** View historical price movements, your average cost basis, unrealized P/L, and asset allocation across Lumen and stockpiles. Use **Sell Surplus Products** inside Portfolio to sell manufactured products above your next Ascension Rite reserve in one action.
 - **Fees & Slippage:** Standard transaction fee is **2.0%** (lowered to **0.5%** by The Wayfare doctrine, and reduced further by the Gate Exchange project). Larger orders slide the execution price against you—manufactured products have thinner liquidity than raw commodities.
 - **Market Movement:** Prices revert gently toward long-run levels over time, move on player trades and random **Lattice Wire** events, and react directly to dispatch outcomes and rival blockades.
 - **Local vs. Shared Market:** Guest sessions trade against a local market that ticks each turn and over elapsed time; signed-in accounts share a live synced Lattice market.
@@ -171,7 +172,7 @@ Only **one project** can be under construction at a time. Projects damaged by un
 
 ### Fund the Ascension & Post-Ascension Cycles
 - **Fund the Ascension:** In **Build → Projects**, convert Lumen and Antimatter Cells directly into **+10 AP** or **+50 AP** increments (cost scales with your current Civilization Type).
-- **Long Dawn Crises & Seed Expeditions:** After completing Third Ascension, periodic **Long Dawn Crises** appear on the Council banner and can be resolved without spending a dispatch. Building the **Void Ark** (or reaching **3,500 AP**) lets you launch a **Seed Expedition** from **Nation**, carrying a permanent **Legacy Boon** and your **Hall of Ages** record into a new Cycle.
+- **Long Dawn Crises & Seed Expeditions:** After completing Third Ascension, periodic **Long Dawn Crises** appear on the Council banner and can be resolved without spending a dispatch. Building the **Void Ark** (or reaching **3,500 AP**) lets you launch a **Seed Expedition** from **Nation**, carrying a permanent **Legacy Boon**, optional **Cycle Focus** challenges, and your **Hall of Ages** record into a new Cycle.
 
 ---
 
@@ -193,7 +194,7 @@ Every ship class beats one counterpart (+50% damage dealt) and is weak to anothe
 - **Raid Vaults:** Your home vaults protect **25%** of treasury and commodities from enemy raids by default (**70%** with Planetary Shield, up to **90%** with Void Vanguard).
 - **Fuel & Upkeep:** Active ships burn **Helium-3** (1 unit per 8 ships per turn) and **Lumen** upkeep every turn. Running out of fuel penalizes combat strength by 25%; negative treasury causes fleet desertion.
 - **Founding Protection & Engagement Range:** New civilizations cannot be attacked for the first **15 turns**. You can only engage rivals whose power falls between **50% and 200%** of yours.
-- **Diplomacy:** Sign **10-turn Non-Aggression Pacts** with hostile factions anytime. In **Type III+**, **Federate** low-hostility rivals into your Galactic Accord (**+25 AP** and **+2 AP/turn**) or **Subjugate** weaker rivals (**+15 AP** and steady Lumen & commodity tribute).
+- **Diplomacy & Accord Summits:** Sign **10-turn Non-Aggression Pacts** with hostile factions anytime. In **Type III+**, **Federate** low-hostility rivals into your Galactic Accord (**+25 AP** and **+2 AP/turn**) or **Subjugate** weaker rivals (**+15 AP** and steady Lumen & commodity tribute). Federated allies periodically convene **Accord Summits** on the Council banner for joint projects and research without spending a dispatch.
 - **Missions:**
   - **Raid:** Steal part of a rival's treasury and commodity stockpile.
   - **Blockade:** Halts a rival's raids for 6 turns and restricts their export supply (+8% price shock).

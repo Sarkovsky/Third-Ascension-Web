@@ -1,9 +1,10 @@
-import { STATS, DOCTRINES, COMMODITIES, RAW_COMMODITIES, PRODUCTS, TIERS, ASCENSION_AT, dispatchMax, DISPATCH_MIN_MS, DISPATCH_MAX_MS, LORE, HOMEWORLDS, FOUNDING, TIPS, PROJECTS, HORIZON_WORKS, LONG_DAWN_CRISES, LEGACY_BOONS, PROJECTS_PER_TIER, SHIPS, MISSIONS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, siteSlots, PLANTS, PLANT_MAX_LVL, FUEL_PER_SHIPS } from './content.js';
+import { STATS, DOCTRINES, COMMODITIES, RAW_COMMODITIES, PRODUCTS, TIERS, ASCENSION_AT, dispatchMax, DISPATCH_MIN_MS, DISPATCH_MAX_MS, LORE, HOMEWORLDS, FOUNDING, TIPS, PROJECTS, HORIZON_WORKS, LONG_DAWN_CRISES, LEGACY_BOONS, ACCORD_SUMMITS, CYCLE_CHALLENGES, PROJECTS_PER_TIER, SHIPS, MISSIONS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, siteSlots, PLANTS, PLANT_MAX_LVL, FUEL_PER_SHIPS } from './content.js';
 import * as M from './comms.js';
 import { quote, trade } from './market.js';
 import { TYPES, count, fleetLine } from './combat.js';
 import * as E from './engine.js';
 import * as C from './cloud.js';
+import { audio } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12,17 +13,19 @@ const sign = x => (x > 0 ? '+' : '') + x;
 const CN = Object.fromEntries(COMMODITIES.map(c => [c.id, c]));
 
 const S = { data: null, nation: null, market: null, view: 'title', codexFrom: 'title', tab: 'council', comm: 'he3', qty: 10, pickDoc: 'vigil', world: 'gasmoon', answers: [0, 0, 0],
-  draftName: '', busy: false, confirmReset: false, confirmSeed: false, seedBoon: 'seed_reactor', pendingLegacy: null, target: null, mission: 'raid', send: { raider: 0, lancer: 0, dread: 0 } };
+  draftName: '', busy: false, confirmReset: false, confirmSeed: false, confirmGuard: null, auditHideTurn: -1, seedBoon: 'seed_reactor', nextChallenge: 'none', startChallenge: null, pendingLegacy: null, target: null, mission: 'raid', send: { raider: 0, lancer: 0, dread: 0 } };
 const fmtDur = ms => {
   const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s` : `${m}m ${String(sec).padStart(2, '0')}s`;
 };
-// hint mode: advisors (default) | exact | off; beta bypass: false (30m–1h 30m cooldown) | true (unlimited)
+// hint mode: advisors (default) | exact | off; beta bypass: false (30m–1h 30m cooldown) | true (unlimited); guardrails: true (default)
 const pref = {
   get hints() { try { return localStorage.getItem('ta.hints2') || 'advisors'; } catch { return 'advisors'; } },
   set hints(v) { try { localStorage.setItem('ta.hints2', v); } catch { /* ignore */ } },
   get bypass() { try { return localStorage.getItem('ta.betaBypass') === '1'; } catch { return false; } },
   set bypass(v) { try { localStorage.setItem('ta.betaBypass', v ? '1' : '0'); } catch { /* ignore */ } },
+  get guardrails() { try { return localStorage.getItem('ta.guardrails') !== '0'; } catch { return true; } },
+  set guardrails(v) { try { localStorage.setItem('ta.guardrails', v ? '1' : '0'); } catch { /* ignore */ } },
 };
 
 let toastT;
@@ -108,9 +111,16 @@ function statBars(s) {
 /* ---------- founding ---------- */
 function vDoctrine() {
   const k = S.pickDoc, d = DOCTRINES[k], leg = S.pendingLegacy || C.loadLegacy();
+  const pickCh = S.startChallenge ?? leg.nextChallenge ?? 'none';
   const legNote = leg.boons.length
     ? `<div class="ev" style="margin-bottom:10px"><b>Cycle ${leg.cycles + 1} Legacy Boons active:</b> ${leg.boons.map(id => LEGACY_BOONS.find(b => b.id === id)?.name || id).join(' · ')}</div>`
     : '';
+  const chBlock = `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+    <p class="small" style="margin:0 0 6px"><b>Cycle Focus</b> <span class="mute">(optional challenge for this cycle)</span></p>
+    <div class="boon-grid">${CYCLE_CHALLENGES.map(c => {
+      const done = (leg.challenges || []).includes(c.id);
+      return `<button type="button" class="boon-btn" data-startch="${c.id}" aria-pressed="${pickCh === c.id}"><b>${esc(c.name)}${done ? ' <span class="tag" style="color:var(--good)">Earned</span>' : ''}</b><span class="small mute">${esc(c.desc)}</span></button>`;
+    }).join('')}</div></div>`;
   const q = id => { const x = DOCTRINES[id]; return `<button data-doc="${id}" aria-pressed="${k === id}" style="color:${x.color}"><span class="small mute">${x.axis.join(' · ')}</span><b>${x.name}</b><span class="small" style="color:var(--ink)">${x.title}</span></button>`; };
   return `<div class="grid2"><section class="card"><p class="kicker">Step 1 of 2 · After the Accord of Embers</p><h2>Choose your doctrine</h2>
   ${legNote}
@@ -122,7 +132,8 @@ function vDoctrine() {
   ${statBars(d.start)}
   <p style="margin-top:12px"><b class="up">${esc(d.perk[0])}:</b> ${esc(d.perk[1])}<br><b class="dn">${esc(d.weak[0])}:</b> ${esc(d.weak[1])}</p>
   <p class="small">Starting stores: <b>${fmt(d.res.lm)} Lumen</b>, ${RAW_COMMODITIES.map(c => `${d.res[c.id]} ${c.short}`).join(', ')}.</p>
-  <form id="f1"><label for="nname" class="small mute">Name your civilization</label>
+  ${chBlock}
+  <form id="f1" style="margin-top:12px"><label for="nname" class="small mute">Name your civilization</label>
   <input id="nname" maxlength="40" required value="${esc(S.draftName)}" placeholder="e.g. The Meridian Remnant">
   <div class="row" style="margin-top:12px"><button class="pri" type="submit">Next: your homeworld</button><button type="button" class="ghost" data-a="title">Back</button></div></form></section></div>`;
 }
@@ -170,7 +181,7 @@ function hud() {
   const cap = dispatchMax(n.tier);
   const dBadge = pref.bypass ? '∞ (Beta bypass)' : `${n.dispatches}/${cap} dispatches`;
   return `<div class="hud"><div class="top"><div><span class="nm">${esc(n.name)}</span> <span class="pill" style="color:${d.color}">${d.name}</span> <span class="tag beta">BETA</span></div>
-  <div class="row" style="gap:14px"><span class="small mute">${TIERS[n.tier - 1].name} · ${TIERS[n.tier - 1].sub} · turn ${n.turn} · ${dBadge}</span></div></div>
+  <div class="row" style="gap:10px"><span class="small mute">${TIERS[n.tier - 1].name} · ${TIERS[n.tier - 1].sub} · turn ${n.turn} · ${dBadge}</span><button class="ghost audio-btn" data-a="audio" aria-pressed="${audio.isEnabled()}" title="Toggle ambient space audio &amp; cues">${audio.isEnabled() ? 'Audio: ON' : 'Audio: OFF'}</button></div></div>
   ${resStrip(n)}${decBar}
   ${alerts.length ? `<div class="alert">${alerts.map(esc).join(' · ')}</div>` : ''}
   <div class="meters">${STATS.map(x => `<div class="m"><b>${x.name}</b><span>${Math.round(n.stats[x.k])}</span><div class="bar"><i style="width:${n.stats[x.k]}%"></i></div></div>`).join('')}</div>
@@ -242,6 +253,57 @@ function vCrisisBanner(n) {
   </section>`;
 }
 
+function vSummitBanner(n) {
+  if (!n.summit) return '';
+  const sm = ACCORD_SUMMITS.find(x => x.id === n.summit.id);
+  if (!sm) return '';
+  return `<section class="card summit">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <p class="kicker" style="color:var(--good)">Accord Summit · ${esc(n.summit.rv)}</p>
+      <span class="tag dip-fed">No dispatch cost</span>
+    </div>
+    <h3>${esc(sm.title)}</h3>
+    <p>${esc(n.summit.rv)} ${esc(sm.prompt.charAt(0).toLowerCase() + sm.prompt.slice(1))}</p>
+    ${sm.o.map((o, idx) => {
+      const miss = [];
+      if ((o.cost?.lm || 0) > n.treasury) miss.push(`${fmt(o.cost.lm - n.treasury)} Lm`);
+      for (const c of COMMODITIES) if ((o.cost?.[c.id] || 0) > n.hold[c.id].q) miss.push(`${o.cost[c.id] - n.hold[c.id].q} ${c.short}`);
+      const costTxt = o.cost && Object.keys(o.cost).length ? costLine(o.cost) : 'No upfront cost';
+      return `<button class="opt ${miss.length ? 'locked' : ''}" data-summit="${idx}" ${miss.length ? 'disabled' : ''}><b>${idx + 1}</b>${esc(o.label)}<span class="chips"><span class="chip c">${esc(costTxt)}</span><span class="chip adv">${esc(o.note)}</span></span>${miss.length ? `<span class="need">Needs ${esc(miss.join(', '))}</span>` : ''}</button>`;
+    }).join('')}
+  </section>`;
+}
+
+function vAuditBanner(n) {
+  if (S.auditHideTurn === n.turn) return '';
+  const items = [];
+  const calls = S.market ? COMMODITIES.map(c => ({ c, a: M.advice(S.market, c.id) })).filter(x => x.a.call === 'Buy' || x.a.call === 'Sell') : [];
+  if (calls.length) {
+    const buys = calls.filter(x => x.a.call === 'Buy').map(x => x.c.short);
+    const sells = calls.filter(x => x.a.call === 'Sell' && (n.hold[x.c.id]?.q || 0) > 0).map(x => x.c.short);
+    if (buys.length) items.push(`<span><b class="up">Exchange Buy:</b> ${esc(buys.join(', '))}</span>`);
+    if (sells.length) items.push(`<span><b class="c" style="color:#ffd27a">Sell Peak Held:</b> ${esc(sells.join(', '))}</span>`);
+  }
+  const eff = Math.round(E.efficiency(n) * 100);
+  if (eff < 100) items.push(`<span><b class="dn">Grid:</b> ${eff}% (${E.gridPower(n)}/${E.siteLevels(n)} power)</span>`);
+  const b = n.projects?.building;
+  if (b && b.left <= 2) items.push(`<span><b>Finishing:</b> ${esc(E.projectById(b.id).name)} (${b.left}t)</span>`);
+  const paused = Object.values(PLANTS).filter(p => n.plants?.[p.id]?.lvl > 0 && n.plants?.[p.id]?.auto && E.safeAutoBatches(n, p.id) === 0 && E.maxManufacture(n, p.id) > 0);
+  if (paused.length) items.push(`<span><b>Rite Lock Paused:</b> ${esc(paused.map(p => p.name).join(', '))}</span>`);
+  const ready = E.tierReady(n);
+  if (!n.ascended && ready.ap && ready.proj && ready.res && !ready.blocked) {
+    items.push(`<span><b class="up">Rite Ready:</b> Next decision advances tier!</span>`);
+  }
+  if (!items.length) return '';
+  return `<section class="card audit-card">
+    <div class="row" style="justify-content:space-between;margin-bottom:4px">
+      <p class="kicker" style="color:var(--cold)">Status Digest · Turn ${n.turn}</p>
+      <button class="ghost" data-a="dismisssummary" style="min-height:28px;padding:0 10px;font-size:12px">Hide</button>
+    </div>
+    <div class="row small" style="gap:8px 18px">${items.join('')}</div>
+  </section>`;
+}
+
 function vRecess(n, warn) {
   const left = E.nextDispatchIn(n), cap = dispatchMax(n.tier);
   const fmtBound = ms => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`; };
@@ -260,7 +322,7 @@ function vRecess(n, warn) {
     </div>`;
   };
   const prodTxt = RAW_COMMODITIES.filter(c => out[c.id]).map(c => `+${out[c.id]} ${c.short}`).join(', ') || 'none';
-  const main = `${warn}${vCrisisBanner(n)}
+  const main = `${warn}${vCrisisBanner(n)}${vSummitBanner(n)}${vAuditBanner(n)}
   <section class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:6px">
       <p class="kicker">Council in Recess</p>
@@ -306,7 +368,7 @@ function vCouncil() {
   const i = S.data.byId.get(n.issue.id), mode = pref.hints, adv = mode === 'advisors' ? E.advise(n, i) : [];
   const emerg = E.emergency(n, i);
   const tip = n.turn < TIPS.length ? `<div class="card tip"><b>Tip ${n.turn + 1} of ${TIPS.length}.</b> ${esc(TIPS[n.turn])}</div>` : '';
-  const main = `${warn}${vCrisisBanner(n)}${tip}<article class="card issue"><div class="meta"><span class="tag ${i.c === 'Decadence' ? 'dec-tag' : ''}">${esc(i.c)}</span><span>${TIERS[i.t - 1].name}</span>${n.issue.follow ? '<span class="tag f">Follow-up</span>' : ''}<span>Dispatch ${n.turn + 1}</span></div>
+  const main = `${warn}${vCrisisBanner(n)}${vSummitBanner(n)}${vAuditBanner(n)}${tip}<article class="card issue"><div class="meta"><span class="tag ${i.c === 'Decadence' ? 'dec-tag' : ''}">${esc(i.c)}</span><span>${TIERS[i.t - 1].name}</span>${n.issue.follow ? '<span class="tag f">Follow-up</span>' : ''}<span>Dispatch ${n.turn + 1}</span></div>
   <h2>${esc(i.ti)}</h2><p>${esc(i.p)}</p>
   ${i.o.map((o, j) => { const { d, bonusLumen } = E.effectiveDeltas(n, i, o), pd = E.projected(n, d), de = E.decadenceEffect(n, i, o);
     const who = adv.filter(a => a.pick === j).map(a => a.name);
@@ -314,7 +376,9 @@ function vCouncil() {
     const body = mode === 'exact' ? chips(pd) + decChips(de, true) + (o.c ? `<span class="chip c">${o.c} ${sign(o.p)}%</span>` : '') + (bonusLumen ? `<span class="chip up">+${bonusLumen} Lumen</span>` : '')
       : mode === 'advisors' ? arrows(pd) + decChips(de, false) + extra + (who.length ? `<span class="chip adv">${who.join(' & ')} back${who.length > 1 ? '' : 's'} this</span>` : '') : '';
     const cost = E.optionCost(n, i, o), miss = E.shortfall(n, cost), locked = miss.length && !emerg;
-    return `<button class="opt ${locked ? 'locked' : ''}" data-opt="${j}" ${locked ? 'disabled' : ''}><b>${'ABCD'[j]}</b>${esc(o.x)}<span class="chips">${costChips(cost)}${body}</span>${miss.length ? `<span class="need">${locked ? 'Needs' : 'Short of'} ${esc(miss.join(', '))}</span>` : ''}</button>`; }).join('')}
+    const guards = !locked && pref.guardrails ? E.checkGuardrails(n, i, j) : [];
+    const gk = `${n.turn}:${n.issue.id}:${j}`, armed = S.confirmGuard === gk;
+    return `<button class="opt ${locked ? 'locked' : ''}${guards.length ? ' guarded' : ''}${armed ? ' armed' : ''}" data-opt="${j}" ${locked ? 'disabled' : ''}><b>${'ABCD'[j]}</b>${esc(o.x)}<span class="chips">${costChips(cost)}${body}${guards.map(g => `<span class="guardrail-chip">⚠ ${esc(g)}</span>`).join('')}</span>${miss.length ? `<span class="need">${locked ? 'Needs' : 'Short of'} ${esc(miss.join(', '))}</span>` : ''}${armed ? `<span class="need" style="color:#ffd27a">Guardrail: tap or press ${'ABCD'[j]} again to confirm</span>` : ''}</button>`; }).join('')}
   ${emerg ? '<div class="alert">You can\'t afford any response in full. Any choice becomes an emergency decree: it goes ahead with what you have, but costs Stability and Political Freedom.</div>' : ''}
   </article>`;
   return `<div class="lay"><div>${main}</div><aside>${sidePanel()}</aside></div>`;
@@ -333,13 +397,31 @@ function vResult(r) {
 }
 
 async function choose(j) {
-  if (S.busy) return; S.busy = true;
+  if (S.busy) return;
+  const n = S.nation, i = n?.issue && S.data.byId.get(n.issue.id);
+  if (pref.guardrails && i && i.o[j]) {
+    const cost = E.optionCost(n, i, i.o[j]), miss = E.shortfall(n, cost), locked = miss.length && !E.emergency(n, i);
+    if (!locked) {
+      const guards = E.checkGuardrails(n, i, j);
+      const gk = `${n.turn}:${n.issue.id}:${j}`;
+      if (guards.length && S.confirmGuard !== gk) {
+        S.confirmGuard = gk;
+        audio.cue('alert');
+        toast(`Guardrail: ${guards.join(', ')}. Confirm again to proceed.`);
+        render();
+        return;
+      }
+    }
+  }
+  S.confirmGuard = null;
+  S.busy = true;
   try {
-    const n = S.nation, rep = E.decide(n, S.data, j, Math.random, pref.bypass);
+    const rep = E.decide(n, S.data, j, Math.random, pref.bypass);
     for (const s of rep.shocks) S.market = await C.marketShock(s.id, s.pct, s.text);
     S.market = await C.marketTurn();
     n.issue = E.drawIssue(n, S.data, S.market); n.showLast = true;
     M.writeMail(n, S.data, S.market, rep);
+    audio.cue(rep.events.some(e => /Third Ascension|reached:/.test(e)) ? 'ascend' : 'click');
     await persist();
   } catch (e) { console.error(e); toast(/afford|No dispatches/.test(e.message) ? e.message : 'Something went wrong saving that decision.'); }
   S.busy = false; render(); scrollTo(0, 0);
@@ -362,12 +444,20 @@ function portfolio() {
   const n = S.nation; let total = 0;
   const rows = COMMODITIES.map(c => { const h = n.hold[c.id], px = S.market.p[c.id], val = h.q * px, pl = h.q && h.cost ? (px - h.cost) * h.q : 0; total += val; return { c, h, px, val, pl }; });
   const worth = n.treasury + total;
+  const surplus = E.surplusForSale(n, 'product');
+  const estLm = surplus.reduce((sum, s) => sum + (-quote(S.market, s.id, -s.qty, E.fee(n)).cost), 0);
+  const quickBar = surplus.length
+    ? `<div class="row" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line);justify-content:space-between">
+        <span class="small">Surplus products above Rite reserve: <b>${surplus.map(s => `${s.qty} ${CN[s.id].short}`).join(', ')}</b> (~${fmt(estLm)} Lm)</span>
+        <button class="pri" data-a="quicksell" ${E.blockaded(n) ? 'disabled' : ''}>Sell Surplus Products</button>
+      </div>`
+    : '';
   return `<section class="card" style="grid-column:1/-1"><h2>Portfolio</h2>
   <div class="row" style="gap:28px"><div><span class="small mute">Net worth</span><div class="big">${fmt(worth)} Lm</div></div><div><span class="small mute">Treasury</span><div class="big" style="font-size:22px">${fmt(n.treasury)}</div></div><div><span class="small mute">Holdings</span><div class="big" style="font-size:22px">${fmt(total)}</div></div></div>
   <div class="alloc" aria-label="Allocation">${worth > 0 ? `<i style="width:${Math.max(0, n.treasury) / worth * 100}%;background:#ffd27a"></i>` + rows.map(r => `<i style="width:${r.val / worth * 100}%;background:${r.c.color}"></i>`).join('') : ''}</div>
   <div class="scroll"><table><thead><tr><th>Asset</th><th>Type</th><th class="n">Units</th><th class="n">Avg cost</th><th class="n">Price</th><th class="n">Value</th><th class="n">P/L</th></tr></thead><tbody>
   ${rows.map(r => `<tr><td style="color:${r.c.color}">${r.c.short}${r.c.id === E.homeProd(n) ? ' ★' : ''}</td><td class="small mute">${r.c.cat === 'product' ? 'Product' : 'Raw'}</td><td class="n">${fmt(r.h.q)}</td><td class="n">${r.h.q && r.h.cost ? fmt(r.h.cost, 2) : '–'}</td><td class="n">${fmt(r.px, 2)}</td><td class="n">${fmt(r.val)}</td><td class="n ${r.pl >= 0 ? 'up' : 'dn'}">${r.h.q && r.h.cost ? sign(fmt(r.pl)) : '–'}</td></tr>`).join('')}
-  </tbody></table></div><p class="small mute">★ produced by your homeworld (+${E.production(n)} a turn, at no cost). Gold in the bar is Lumen in the treasury. Refined products carry the cost of their inputs and processing fee.</p></section>`;
+  </tbody></table></div>${quickBar}<p class="small mute">★ produced by your homeworld (+${E.production(n)} a turn, at no cost). Gold in the bar is Lumen in the treasury. Refined products carry the cost of their inputs and processing fee.</p></section>`;
 }
 function mktItemBtn(n, x) {
   const ch = change(x.id), p = PLANTS[x.id];
@@ -419,8 +509,34 @@ async function doTrade(side) {
   S.busy = true;
   try {
     const res = await C.marketTrade(m => { const q = quote(m, id, qty, E.fee(n)); const err = E.canTrade(n, id, qty, q); if (err) return { err }; trade(m, id, qty, E.fee(n)); return { q, m: structuredClone(m) }; });
-    if (res.err) toast(res.err); else { E.settle(n, id, qty, res.q); S.market = res.m; await persist(); toast(`${side === 'buy' ? 'Bought' : 'Sold'} ${S.qty} at ${fmt(res.q.avg, 2)}`); }
+    if (res.err) toast(res.err); else { E.settle(n, id, qty, res.q); S.market = res.m; audio.cue('trade'); await persist(); toast(`${side === 'buy' ? 'Bought' : 'Sold'} ${S.qty} at ${fmt(res.q.avg, 2)}`); }
   } catch (e) { console.error(e); toast('The trade did not go through. Try again.'); }
+  S.busy = false; render();
+}
+async function doQuickSell() {
+  if (S.busy) return; const n = S.nation;
+  if (E.blockaded(n)) return toast('Your gates are blockaded.');
+  const items = E.surplusForSale(n, 'product');
+  if (!items.length) return toast('No surplus products above Rite reserves.');
+  S.busy = true;
+  let units = 0, earned = 0;
+  try {
+    for (const s of items) {
+      const res = await C.marketTrade(m => {
+        const q = quote(m, s.id, -s.qty, E.fee(n));
+        const err = E.canTrade(n, s.id, -s.qty, q);
+        if (err) return { err };
+        trade(m, s.id, -s.qty, E.fee(n));
+        return { q, m: structuredClone(m) };
+      });
+      if (res.err) { toast(res.err); break; }
+      E.settle(n, s.id, -s.qty, res.q);
+      S.market = res.m;
+      units += s.qty;
+      earned += -res.q.cost;
+    }
+    if (units > 0) { audio.cue('trade'); await persist(); toast(`Sold ${units} surplus units for ${fmt(earned)} Lm`); }
+  } catch (e) { console.error(e); toast('Quick-sell interrupted. Try again.'); }
   S.busy = false; render();
 }
 
@@ -668,39 +784,49 @@ function vDecadenceCard(n) {
   </section>`;
 }
 function vLegacyCard(n) {
-  const leg = n.legacy || { cycles: 0, boons: [], hall: [] };
+  const leg = n.legacy || { cycles: 0, boons: [], challenges: [], hall: [] };
   const canSeed = E.canSeedExpedition(n);
-  if (!canSeed && !leg.boons.length && !leg.hall.length && leg.cycles === 0) return '';
+  if (!canSeed && !leg.boons.length && !(leg.challenges || []).length && !leg.hall.length && leg.cycles === 0) return '';
   const boonRow = leg.boons.length
     ? `<p class="small"><b>Active Legacy Boons:</b> ${leg.boons.map(id => `<span class="tag">${esc(LEGACY_BOONS.find(b => b.id === id)?.name || id)}</span>`).join(' ')}</p>`
     : '';
+  const chRow = (leg.challenges || []).length
+    ? `<p class="small"><b>Earned Cycle Focuses:</b> ${leg.challenges.map(id => `<span class="tag dip-fed">${esc(CYCLE_CHALLENGES.find(c => c.id === id)?.name || id)}</span>`).join(' ')}</p>`
+    : '';
   const seedBlock = canSeed ? `<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
     <h3>Seed Expedition · New Cycle</h3>
-    <p class="small mute">Your civilization is ready to launch an Extragalactic Seed Expedition. Choose one Legacy Boon to carry permanently into Cycle ${leg.cycles + 2} (your Hall of Ages record carries forward too).</p>
+    <p class="small mute">Your civilization is ready to launch an Extragalactic Seed Expedition. Choose one Legacy Boon to carry permanently into Cycle ${leg.cycles + 2} and set an optional Cycle Focus.</p>
     <div class="boon-grid">${LEGACY_BOONS.map(b => {
       const owned = leg.boons.includes(b.id);
       return `<button class="boon-btn" data-boon="${b.id}" aria-pressed="${S.seedBoon === b.id}"><b>${esc(b.name)}${owned ? ' <span class="tag" style="color:var(--good)">Active</span>' : ''}</b><span class="small mute">${esc(b.desc)}</span></button>`;
     }).join('')}</div>
+    <p class="small" style="margin:12px 0 4px"><b>Next Cycle Focus</b></p>
+    <div class="boon-grid">${CYCLE_CHALLENGES.map(c => {
+      const done = (leg.challenges || []).includes(c.id);
+      return `<button class="boon-btn" data-nextch="${c.id}" aria-pressed="${S.nextChallenge === c.id}"><b>${esc(c.name)}${done ? ' <span class="tag" style="color:var(--good)">Earned</span>' : ''}</b><span class="small mute">${esc(c.desc)}</span></button>`;
+    }).join('')}</div>
     <div class="row" style="margin-top:10px"><button class="pri" data-a="seed">${S.confirmSeed ? 'Tap again to launch Seed Expedition' : `Launch Seed Expedition (${LEGACY_BOONS.find(b => b.id === S.seedBoon)?.name})`}</button></div>
   </div>` : '';
-  const hallBlock = leg.hall.length ? `<div style="margin-top:14px"><h3>Hall of Ages</h3><div class="scroll"><table><thead><tr><th>Civilization</th><th>Doctrine</th><th class="n">Turns</th><th class="n">AP</th><th class="n">Crises</th><th>Boon</th></tr></thead><tbody>
-    ${leg.hall.map(h => `<tr><td>${esc(h.name)}</td><td class="small">${esc(DOCTRINES[h.doctrine]?.name || h.doctrine)}</td><td class="n">${fmt(h.turns)}</td><td class="n">${fmt(h.ap)}</td><td class="n">${fmt(h.crises || 0)}</td><td class="small">${esc(LEGACY_BOONS.find(b => b.id === h.boon)?.name || '–')}</td></tr>`).join('')}
+  const hallBlock = leg.hall.length ? `<div style="margin-top:14px"><h3>Hall of Ages</h3><div class="scroll"><table><thead><tr><th>Civilization</th><th>Doctrine</th><th class="n">Turns</th><th class="n">AP</th><th class="n">Crises</th><th>Boon</th><th>Focus</th></tr></thead><tbody>
+    ${leg.hall.map(h => `<tr><td>${esc(h.name)}</td><td class="small">${esc(DOCTRINES[h.doctrine]?.name || h.doctrine)}</td><td class="n">${fmt(h.turns)}</td><td class="n">${fmt(h.ap)}</td><td class="n">${fmt(h.crises || 0)}</td><td class="small">${esc(LEGACY_BOONS.find(b => b.id === h.boon)?.name || '–')}</td><td class="small">${esc(h.challenge ? (CYCLE_CHALLENGES.find(c => c.id === h.challenge)?.name || h.challenge) : '–')}</td></tr>`).join('')}
   </tbody></table></div></div>` : '';
   return `<section class="card" style="grid-column:1/-1">
     <div class="row" style="justify-content:space-between;margin-bottom:4px">
       <h2>Seed Legacy &amp; Hall of Ages</h2>
       <span class="tag">Cycle ${leg.cycles + 1}</span>
     </div>
-    ${boonRow}${seedBlock}${hallBlock}
+    ${boonRow}${chRow}${seedBlock}${hallBlock}
   </section>`;
 }
 function vNation() {
   const n = S.nation, d = DOCTRINES[n.doctrine], w = HOMEWORLDS[n.world];
   const steps = [...TIERS.map(t => ({ name: t.name, sub: t.sub, at: E.tierAt(n, t.n), on: n.tier >= t.n })), { name: 'Ascension', sub: 'Galaxy', at: ASCENSION_AT, on: n.ascended }];
+  const ch = n.challenge?.id && n.challenge.id !== 'none' ? CYCLE_CHALLENGES.find(c => c.id === n.challenge.id) : null;
+  const chBadge = ch ? `<p class="small"><b>Cycle Focus:</b> ${esc(ch.name)} <span class="tag ${n.challenge.status === 'completed' ? 'dip-fed' : n.challenge.status === 'failed' ? 'dec-permanent' : ''}">${esc(n.challenge.status)}</span></p>` : '';
   return `<div class="grid2"><section class="card"><h2 style="color:${d.color}">${d.name}</h2><p class="kicker" style="color:var(--mute)">${d.title}${n.doctrine !== n.origin ? ` · founded as ${DOCTRINES[n.origin].name}` : ''}</p>
   ${compass(n)}<p class="small mute">Your doctrine drifts with your stats: freedoms pull you toward Web, Economy over Stability pulls you toward Expansion.</p>
   <p><b class="up">${esc(d.perk[0])}:</b> ${esc(d.perk[1])}<br><b class="dn">${esc(d.weak[0])}:</b> ${esc(d.weak[1])}</p></section>
-  <section class="card"><h2>State of the civilization</h2><p class="small mute">${esc(w.name)}: produces ${CN[w.prod].name}.</p>${statBars({ ...n.stats, ap: n.ap })}
+  <section class="card"><h2>State of the civilization</h2><p class="small mute">${esc(w.name)}: produces ${CN[w.prod].name}.</p>${chBadge}${statBars({ ...n.stats, ap: n.ap })}
   <p class="small mute" style="margin-top:10px">Each turn: ${sign(E.incomePerTurn(n))} Lumen after upkeep, +${E.production(n)} ${CN[w.prod].short}, +${E.passiveAP(n)} Ascension Points. Stability drifts toward a level set by your Economy and how balanced your freedoms are.</p>
   <h3 style="margin-top:16px">The climb</h3><div class="ladder">${steps.map(s => `<div class="${s.on ? 'on' : ''}"><b>${s.name}</b>${s.sub}<br><span class="mute">${fmt(s.at)} AP</span></div>`).join('')}</div>
   <p class="small mute">Each step also needs ${PROJECTS_PER_TIER} working projects from the stage before it.</p></section>
@@ -711,6 +837,10 @@ function vNation() {
   <section class="card"><h2>Settings</h2>${account()}
   <p style="margin:14px 0 6px"><b>Dispatch hints</b></p><div class="row">${[['advisors', 'Advisors'], ['exact', 'Exact numbers'], ['off', 'None']].map(([k, l]) => `<button data-hints="${k}" class="${pref.hints === k ? 'pri' : ''}">${l}</button>`).join('')}</div>
   <p class="small mute">Advisors show direction only and who backs each option. Exact numbers make choices easier and less interesting.</p>
+  <p style="margin:14px 0 6px"><b>Decision Guardrails</b></p><div class="row"><button data-guardrails="1" class="${pref.guardrails ? 'pri' : ''}">ON (Warn &amp; confirm)</button><button data-guardrails="0" class="${!pref.guardrails ? 'pri' : ''}">OFF (One-tap)</button></div>
+  <p class="small mute">Highlights options that risk low Stability, an underpowered Extractor grid, or rising Decadence, requiring a second tap to confirm.</p>
+  <p style="margin:14px 0 6px"><b>Ambient Space Audio</b></p><div class="row"><button data-a="audio" class="${audio.isEnabled() ? 'pri' : ''}">${audio.isEnabled() ? 'Audio: ON' : 'Audio: OFF'}</button></div>
+  <p class="small mute">Soft synthesized ambient pad and subtle audio cues for trades, builds, and ascensions.</p>
   <p style="margin:14px 0 6px"><b>Beta dispatch cooldown</b> <span class="tag beta">BETA</span></p><div class="row"><button data-bypass="0" class="${!pref.bypass ? 'pri' : ''}">30m–1h 30m cooldown (Normal)</button><button data-bypass="1" class="${pref.bypass ? 'pri' : ''}">Bypass (Beta testing)</button></div>
   <p class="small mute">Normally you store up to ${dispatchMax(n.tier)} dispatches at ${TIERS[n.tier - 1].name} (5 in Type I, 10 in Type II, 15 in Type III; 1 every 30 minutes to 1h 30m). Enable Bypass while beta testing to play dispatches without waiting.</p>
   <div class="row" style="margin-top:12px"><button class="ghost" data-a="codex">Codex</button><a class="btn-ghost" href="guide.html">Field Manual</a><button class="ghost" data-a="title">Title screen</button><button data-a="reset" class="${S.confirmReset ? 'pri' : ''}">${S.confirmReset ? 'Tap again to abandon this civilization' : 'Start a new civilization'}</button></div></section></div>`;
@@ -725,14 +855,16 @@ function vHow() {
 /* ---------- events ---------- */
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
+  audio.unlockIfEnabled();
   const n = S.nation, ds = b.dataset;
   if (ds.tab) {
-    S.tab = ds.tab; S.confirmReset = false; S.confirmSeed = false;
+    S.tab = ds.tab; S.confirmReset = false; S.confirmSeed = false; S.confirmGuard = null;
     if (ds.tab === 'market') C.getMarket().then(m => { S.market = m; if (S.view === 'game' && S.tab === 'market') render(); }).catch(() => {});
     render(); scrollTo(0, 0); return;
   }
   if (ds.opt) return choose(+ds.opt);
   if (ds.doc) { S.draftName = $('nname')?.value || S.draftName; S.pickDoc = ds.doc; render(); return; }
+  if (ds.startch) { S.draftName = $('nname')?.value || S.draftName; S.startChallenge = ds.startch; render(); return; }
   if (ds.world) { S.world = ds.world; render(); return; }
   if (ds.comm) { S.comm = ds.comm; render(); return; }
   if (ds.q) { S.qty = Math.max(1, (+S.qty || 0) + +ds.q); render(); return; }
@@ -743,60 +875,74 @@ document.addEventListener('click', async e => {
   }
   if (ds.trade) return doTrade(ds.trade);
   if (ds.hints) { pref.hints = ds.hints; render(); return; }
+  if (ds.guardrails !== undefined) { pref.guardrails = ds.guardrails === '1'; S.confirmGuard = null; render(); toast(pref.guardrails ? 'Decision guardrails enabled.' : 'Decision guardrails disabled.'); return; }
   if (ds.bypass !== undefined) { pref.bypass = ds.bypass === '1'; render(); toast(pref.bypass ? 'Beta dispatch bypass enabled.' : 'Variable 30m–1h 30m dispatch cooldown enabled.'); return; }
   if (ds.boon) { S.seedBoon = ds.boon; S.confirmSeed = false; render(); return; }
-  const act = async (err, ok) => { if (err) toast(err); else { await persist(); if (ok) toast(ok); } render(); };
-  if (ds.crisis !== undefined) return act(E.resolveCrisis(n, +ds.crisis), 'Long Dawn Crisis resolved');
-  if (ds.fund) return act(E.fundAP(n, +ds.fund), `+${ds.fund} Ascension Points`);
-  if (ds.build) return act(E.build(n, ds.build), 'Construction begins');
-  if (ds.site) return act(E.buildSite(n, ds.site), `${EXTRACTORS[ds.site].name} opened`);
-  if (ds.up) return act(E.upgradeSite(n, +ds.up), 'Upgraded');
-  if (ds.plantUp) return act(E.buildPlant(n, ds.plantUp), `${PLANTS[ds.plantUp].name} ready`);
+  if (ds.nextch) { S.nextChallenge = ds.nextch; S.confirmSeed = false; render(); return; }
+  const act = async (err, ok, cue = 'click') => { if (err) toast(err); else { audio.cue(cue); await persist(); if (ok) toast(ok); } render(); };
+  if (ds.crisis !== undefined) return act(E.resolveCrisis(n, +ds.crisis), 'Long Dawn Crisis resolved', 'crisis');
+  if (ds.summit !== undefined) {
+    const info = {}, err = E.resolveSummit(n, +ds.summit, info);
+    if (!err && info.shock) S.market = await C.marketShock(info.shock.id, info.shock.pct, info.shock.text);
+    return act(err, 'Accord Summit concluded', 'click');
+  }
+  if (ds.fund) return act(E.fundAP(n, +ds.fund), `+${ds.fund} Ascension Points`, 'click');
+  if (ds.build) return act(E.build(n, ds.build), 'Construction begins', 'build');
+  if (ds.site) return act(E.buildSite(n, ds.site), `${EXTRACTORS[ds.site].name} opened`, 'build');
+  if (ds.up) return act(E.upgradeSite(n, +ds.up), 'Upgraded', 'build');
+  if (ds.plantUp) return act(E.buildPlant(n, ds.plantUp), `${PLANTS[ds.plantUp].name} ready`, 'build');
   if (ds.mfg) {
     const info = {}, err = E.manufacture(n, ds.mfg, +ds.batch, false, info);
-    return act(err, err ? '' : `Manufactured ${info.produced} ${CN[ds.mfg].short}${info.bonus ? ` (+${info.bonus} bonus)` : ''}`);
+    return act(err, err ? '' : `Manufactured ${info.produced} ${CN[ds.mfg].short}${info.bonus ? ` (+${info.bonus} bonus)` : ''}`, 'build');
   }
-  if (ds.plantAuto) return act(E.toggleAutoPlant(n, ds.plantAuto), n.plants[ds.plantAuto]?.auto ? 'Auto-run enabled' : 'Auto-run disabled');
+  if (ds.plantAuto) return act(E.toggleAutoPlant(n, ds.plantAuto), n.plants[ds.plantAuto]?.auto ? 'Auto-run enabled' : 'Auto-run disabled', 'click');
   if (ds.mail) { const m = n.mail.find(x => x.id === +ds.mail); if (m) { m.read = true; S.openMail = S.openMail === m.id ? null : m.id; S.tab = 'comms'; persist(); render(); } return; }
-  if (ds.repair) return act(E.repair(n, ds.repair), 'Repaired');
-  if (ds.ship) return act(E.buyShips(n, ds.ship, +ds.n), `Commissioned ${ds.n} ${SHIPS[ds.ship].name}${+ds.n > 1 ? 's' : ''}`);
+  if (ds.repair) return act(E.repair(n, ds.repair), 'Repaired', 'build');
+  if (ds.ship) return act(E.buyShips(n, ds.ship, +ds.n), `Commissioned ${ds.n} ${SHIPS[ds.ship].name}${+ds.n > 1 ? 's' : ''}`, 'build');
   if (ds.target) { S.target = ds.target; S.send = { ...n.fleet }; render(); $('plan')?.scrollIntoView({ block: 'start' }); return; }
   if (ds.mission) { S.mission = ds.mission; render(); $('plan')?.scrollIntoView({ block: 'start' }); return; }
-  if (ds.pact) return act(E.signPact(n, ds.pact), '10-turn non-aggression pact signed');
-  if (ds.federate) return act(E.federate(n, ds.federate), 'Faction joined your Galactic Accord (+25 AP)');
-  if (ds.subjugate) return act(E.subjugate(n, ds.subjugate), 'Faction swore tributary fealty (+15 AP)');
+  if (ds.pact) return act(E.signPact(n, ds.pact), '10-turn non-aggression pact signed', 'click');
+  if (ds.federate) return act(E.federate(n, ds.federate), 'Faction joined your Galactic Accord (+25 AP)', 'ascend');
+  if (ds.subjugate) return act(E.subjugate(n, ds.subjugate), 'Faction swore tributary fealty (+15 AP)', 'click');
   const a = ds.a;
-  if (a === 'protectrite') { const on = E.toggleProtectRite(n); return act('', on ? 'Rite stockpile lock enabled' : 'Rite stockpile lock disabled'); }
-  if (a === 'launch') { const err = E.launch(n, S.target, S.mission, S.send); if (!err) S.target = null; return act(err, 'Fleet launched'); }
+  if (a === 'audio') { const on = audio.toggle(); if (on) audio.cue('click'); toast(on ? 'Ambient space audio enabled.' : 'Audio muted.'); render(); return; }
+  if (a === 'dismisssummary') { S.auditHideTurn = n.turn; render(); return; }
+  if (a === 'quicksell') return doQuickSell();
+  if (a === 'protectrite') { const on = E.toggleProtectRite(n); return act('', on ? 'Rite stockpile lock enabled' : 'Rite stockpile lock disabled', 'click'); }
+  if (a === 'launch') { const err = E.launch(n, S.target, S.mission, S.send); if (!err) S.target = null; return act(err, 'Fleet launched', 'click'); }
   if (a === 'all') { S.send = { ...n.fleet }; render(); $('plan')?.scrollIntoView({ block: 'start' }); }
   if (a === 'cancelplan') { S.target = null; render(); }
   if (a === 'readall') { n.mail.forEach(m => m.read = true); persist(); render(); }
   if (a === 'continue') { S.view = 'game'; S.tab = 'council'; render(); scrollTo(0, 0); }
   if (a === 'new') { S.view = 'lore'; render(); scrollTo(0, 0); }
   if (a === 'codex') { S.codexFrom = S.view === 'game' ? 'game' : 'title'; S.view = 'codex'; render(); scrollTo(0, 0); }
-  if (a === 'title') { S.view = 'title'; S.confirmReset = false; S.confirmSeed = false; render(); scrollTo(0, 0); }
+  if (a === 'title') { S.view = 'title'; S.confirmReset = false; S.confirmSeed = false; S.confirmGuard = null; render(); scrollTo(0, 0); }
   if (a === 'todoctrine') { S.view = 'doctrine'; render(); scrollTo(0, 0); }
-  if (a === 'next') { n.showLast = false; persist(); render(); scrollTo(0, 0); }
+  if (a === 'next') { n.showLast = false; S.confirmGuard = null; persist(); render(); scrollTo(0, 0); }
   if (a === 'found') {
     const leg = S.pendingLegacy || C.loadLegacy();
-    S.nation = E.newNation(S.draftName, S.pickDoc, S.world, S.answers, S.data, Math.random, leg);
-    S.pendingLegacy = null;
+    const pickCh = S.startChallenge ?? leg.nextChallenge ?? 'none';
+    S.nation = E.newNation(S.draftName, S.pickDoc, S.world, S.answers, S.data, Math.random, leg, pickCh);
+    S.pendingLegacy = null; S.startChallenge = null; S.confirmGuard = null;
     C.saveLegacy(S.nation.legacy);
     E.log(S.nation, `${S.draftName} signs the Accord of Embers under ${DOCTRINES[S.pickDoc].name}, from a ${HOMEWORLDS[S.world].name}.`, 'event');
     S.nation.issue = E.drawIssue(S.nation, S.data, S.market); M.welcome(S.nation, S.market);
+    audio.cue('ascend');
     await persist(); S.view = 'game'; S.tab = 'council'; render(); scrollTo(0, 0);
   }
   if (a === 'seed') {
     if (!S.confirmSeed) { S.confirmSeed = true; render(); return; }
-    const leg = E.buildLegacyPayload(n, S.seedBoon);
+    const leg = E.buildLegacyPayload(n, S.seedBoon, S.nextChallenge);
     C.saveLegacy(leg);
     S.pendingLegacy = leg;
+    S.startChallenge = leg.nextChallenge || 'none';
     S.confirmSeed = false;
     await C.deleteNation().catch(() => {});
     if (!C.isShared()) C.resetLocalMarket();
     S.nation = null;
     S.market = await C.getMarket();
     S.view = 'lore';
+    audio.cue('ascend');
     toast(`Seed Expedition launched into Cycle ${leg.cycles + 1}!`);
     render(); scrollTo(0, 0);
   }

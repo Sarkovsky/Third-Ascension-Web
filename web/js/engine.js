@@ -3,7 +3,7 @@
 import { DOCTRINES, DELTA_KEYS, TIERS, ASCENSION_AT, dispatchMax, DISPATCH_MIN_MS, DISPATCH_MAX_MS,
   DECADENCE_PHASE_AP, DECADENCE_FALL_AT, DECADENCE_RECOVER_AT, DECADENCE_TRUST_MIN, DECADENCE_PERMANENT_AT,
   COMMODITIES, RAW_COMMODITIES, COMM_BY_NAME, HOMEWORLDS, FOUNDING,
-  PROJECTS, HORIZON_WORKS, LONG_DAWN_CRISES, LEGACY_BOONS, PROJECTS_PER_TIER, SHIPS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, EXTRACTOR_GROWTH, HOME_BONUS, siteSlots,
+  PROJECTS, HORIZON_WORKS, LONG_DAWN_CRISES, ACCORD_SUMMITS, LEGACY_BOONS, CYCLE_CHALLENGES, PROJECTS_PER_TIER, SHIPS, PROTECT_TURNS, EXTRACTORS, EXTRACTOR_MAX_LVL, EXTRACTOR_GROWTH, HOME_BONUS, siteSlots,
   PLANTS, PLANT_MAX_LVL, PLANT_GROWTH, RITES, FUEL_PER_SHIPS, AP_ANTI_PER_10 } from './content.js';
 import { battle, strength, count, morale, fleetLine, TYPES } from './combat.js';
 
@@ -27,12 +27,14 @@ export function indexIssues(list) {
 }
 
 /* ---------- new nation ---------- */
-export function newNation(name, doctrine, world, answers, data, r = Math.random, legacy = null) {
+export function newNation(name, doctrine, world, answers, data, r = Math.random, legacy = null, challengeId = null) {
   const d = DOCTRINES[doctrine], s = { ...d.start };
   for (const [k, v] of Object.entries(HOMEWORLDS[world].bonus)) s[k] += v;
   answers.forEach((a, i) => { for (const [k, v] of Object.entries(FOUNDING[i].o[a][1])) s[k] += v; });
   const boons = Array.isArray(legacy?.boons) ? [...new Set(legacy.boons)] : [];
   if (boons.includes('seed_reactor')) s.energy += 10;
+  const chReq = challengeId || legacy?.nextChallenge || 'none';
+  const validCh = CYCLE_CHALLENGES.some(c => c.id === chReq) ? chReq : 'none';
   const pick = a => a[Math.floor(r() * a.length)];
   const hold = {}; for (const c of COMMODITIES) hold[c.id] = { q: 0, cost: 0 };
   for (const c of COMMODITIES) hold[c.id].q = d.res[c.id] || 0;
@@ -43,7 +45,9 @@ export function newNation(name, doctrine, world, answers, data, r = Math.random,
     home: { 1: pick(data.sids(1)), 2: pick(data.sids(2)), 3: pick(data.sids(3)) },
     queue: [], recent: [], recentK: [], hold, log: [], issue: null, last: null, ascended: false, created: Date.now(),
     civicTrust: boons.includes('seed_accord') ? 75 : 65,
-    legacy: { cycles: legacy?.cycles || 0, boons, hall: Array.isArray(legacy?.hall) ? legacy.hall.slice(0, 12) : [] },
+    challenge: { id: validCh, status: validCh === 'none' ? 'none' : 'active' },
+    summit: null, summitsDone: 0,
+    legacy: { cycles: legacy?.cycles || 0, boons, challenges: Array.isArray(legacy?.challenges) ? [...new Set(legacy.challenges)] : [], hall: Array.isArray(legacy?.hall) ? legacy.hall.slice(0, 12) : [] },
   };
   if (boons.includes('seed_foundry')) {
     n.plants = { cryo: { lvl: 1, auto: false, frac: 0 } };
@@ -80,8 +84,10 @@ export function migrate(n, data, r = Math.random) {
   }
   n.protectRite ??= true;
   n.crisis ??= null; n.crisesDone ??= 0;
-  n.legacy ??= { cycles: 0, boons: [], hall: [] };
-  n.legacy.boons ??= []; n.legacy.hall ??= []; n.legacy.cycles ??= 0;
+  n.summit ??= null; n.summitsDone ??= 0;
+  n.challenge ??= { id: 'none', status: 'none' };
+  n.legacy ??= { cycles: 0, boons: [], challenges: [], hall: [] };
+  n.legacy.boons ??= []; n.legacy.challenges ??= []; n.legacy.hall ??= []; n.legacy.cycles ??= 0;
   n.mail ??= []; n.mailSeq ??= 0; n.fuelStarved ??= false;
   const cap = dispatchMax(n.tier);
   n.dispatches ??= cap; n.dispatchAt ??= Date.now();
@@ -144,7 +150,15 @@ function climb(n, events, r = Math.random) {
       events.push(`${TIERS[n.tier - 1].name} reached: ${TIERS[n.tier - 1].sub}. The ascension rite consumed ${paid}. Larger dispatches and projects open up.`);
       continue;
     }
-    if (n.tier === 3 && !n.ascended && t.ap && t.proj && t.res && !t.blocked) { const paid = payRite(n); n.ascended = true; events.push(`The Third Ascension is complete, fuelled by ${paid}. Your civilization commands a galaxy.`); }
+    if (n.tier === 3 && !n.ascended && t.ap && t.proj && t.res && !t.blocked) {
+      const paid = payRite(n); n.ascended = true;
+      events.push(`The Third Ascension is complete, fuelled by ${paid}. Your civilization commands a galaxy.`);
+      if (n.challenge?.status === 'active') {
+        n.challenge.status = 'completed';
+        const ch = CYCLE_CHALLENGES.find(c => c.id === n.challenge.id);
+        if (ch) events.push(`Cycle Focus completed: ${ch.name}!`);
+      }
+    }
     return;
   }
 }
@@ -363,6 +377,10 @@ export function decide(n, data, optIdx, r = Math.random, bypass = false) {
   n.ap = Math.max(0, n.ap + d.ap);
   n.treasury += bonusLumen;
   const rep = { issueId: issue.id, title: issue.ti, choice: o.x, outcome: o.q, d: applied, bonusLumen, cost, events: decree ? [`Emergency decree: you lacked ${miss.join(', ')}, so the order was forced through. Stability and Political Freedom suffer.`] : [], shocks: [] };
+  if (decree && n.challenge?.id === 'austere' && n.challenge.status === 'active') {
+    n.challenge.status = 'failed';
+    rep.events.push('Cycle Focus failed: forced an Emergency Decree under Zero Decrees.');
+  }
   if (inDecadencePhase(n) || Array.isArray(o.dec)) {
     const de = decadenceEffect(n, issue, o);
     const trustDelta = de.trust + (decree ? -4 : 0), decDelta = de.dec + (decree ? 4 : 0);
@@ -439,6 +457,16 @@ function endTurn(n, rep, r, data) {
       rep.events.push(`Long Dawn Crisis: ${cr.title} — respond from the Council banner within 5 turns.`);
     }
   }
+  // federated Accord summits
+  const fedRivals = (n.rivals || []).filter(rv => rv.status === 'federated');
+  if (n.summit && n.turn > n.summit.deadline) {
+    n.summit = null;
+  } else if (!n.summit && !n.crisis && fedRivals.length > 0 && n.turn % 7 === 0) {
+    const sm = ACCORD_SUMMITS[Math.floor(r() * ACCORD_SUMMITS.length)];
+    const partner = fedRivals[Math.floor(r() * fedRivals.length)];
+    n.summit = { id: sm.id, rv: partner.name, started: n.turn, deadline: n.turn + 5 };
+    rep.events.push(`Accord Summit: ${partner.name} proposes "${sm.title}" on the Council banner.`);
+  }
   // doctrine drift
   const before = n.doctrine; n.doctrine = doctrineOf(s);
   if (n.doctrine !== before) rep.events.push(`Your people drift toward ${DOCTRINES[n.doctrine].name}. Its perk and weakness now apply.`);
@@ -461,6 +489,7 @@ function endTurn(n, rep, r, data) {
       if (fate === 'fatal' || n.decadence >= DECADENCE_PERMANENT_AT) {
         n.decState = 'permanent'; n.decadence = 100;
         rep.events.push('Permanent Decadence: institutional rot and cynicism have locked in. The Third Ascension is now sealed.');
+        if (n.challenge?.id === 'pure_civic' && n.challenge.status === 'active') { n.challenge.status = 'failed'; rep.events.push('Cycle Focus failed: Pure Civic Flame broken by Decadence.'); }
       } else if (n.decState === 'decadent') {
         n.decTurns = n.decadence >= 80 ? (n.decTurns || 0) + 1 : Math.max(0, (n.decTurns || 0) - 1);
         if (n.decTurns >= 8) {
@@ -473,6 +502,7 @@ function endTurn(n, rep, r, data) {
       } else if (n.decadence >= DECADENCE_FALL_AT) {
         n.decState = 'decadent'; n.decTurns = 0;
         rep.events.push('Your civilization has fallen into Decadence! AP gain, Lumen income, industry, and fleet morale suffer. Hard institutional reforms may still pull you back from the brink.');
+        if (n.challenge?.id === 'pure_civic' && n.challenge.status === 'active') { n.challenge.status = 'failed'; rep.events.push('Cycle Focus failed: Pure Civic Flame broken by Decadence.'); }
         const sg = ['saving_grace_compact', 'saving_grace_tribunal', 'saving_grace_renewal']
           .map(k => data?.byTier?.[n.tier]?.find(x => x.k === k && !n.recent.includes(x.id))).filter(Boolean);
         if (sg.length && !n.queue.some(q => sg.some(x => x.id === q.id))) {
@@ -608,6 +638,10 @@ export function launch(n, rvId, kind, ships) {
   n.missions.push({ rv: rvId, kind, ships: { raider: ships.raider || 0, lancer: ships.lancer || 0, dread: ships.dread || 0 }, arrive: n.turn + eta });
   rv.hostility = clamp(rv.hostility + 25, 0, 100);
   if (n.stats.civil > 60) n.stats.stab = clamp(n.stats.stab - 2, 0, 100);
+  if (n.challenge?.id === 'pacifist' && n.challenge.status === 'active') {
+    n.challenge.status = 'failed';
+    log(n, 'Cycle Focus failed: offensive fleet launched under Accord Pacifist.', 'event');
+  }
   log(n, `Fleet launched: ${kind} on ${rv.name} with ${fleetLine(ships)}, arriving in ${eta} turn${eta > 1 ? 's' : ''}`, 'fleet');
   return '';
 }
@@ -885,11 +919,63 @@ export function resolveCrisis(n, optIdx) {
   return '';
 }
 
+export function resolveSummit(n, optIdx, outInfo = null) {
+  if (!n.summit) return 'No active Accord summit.';
+  const sm = ACCORD_SUMMITS.find(x => x.id === n.summit.id);
+  const o = sm?.o?.[optIdx];
+  if (!o) return 'Invalid option.';
+  const err = payable(n, o.cost || {});
+  if (err) return err;
+  pay(n, o.cost || {});
+  for (const k of SK) if (o.d?.[k]) n.stats[k] = clamp(r1(n.stats[k] + o.d[k]), 0, 100);
+  if (o.d?.ap) n.ap += o.d.ap;
+  n.civicTrust = clamp(r1((n.civicTrust ?? 65) + (o.trust || 0)), 0, 100);
+  n.decadence = clamp(r1((n.decadence ?? 0) + (o.dec || 0)), 0, 100);
+  if (o.calmAll) for (const rv of n.rivals) rv.hostility = clamp(rv.hostility + o.calmAll, 0, 100);
+  if (outInfo && o.shock) outInfo.shock = o.shock;
+  const partner = n.summit.rv;
+  n.summit = null;
+  n.summitsDone = (n.summitsDone || 0) + 1;
+  log(n, `Accord Summit (${sm.title} with ${partner}): ${o.label}.`, 'event');
+  return '';
+}
+
+export function checkGuardrails(n, issue, optIdx) {
+  const o = issue?.o?.[optIdx];
+  if (!o) return [];
+  const { d } = effectiveDeltas(n, issue, o);
+  const pd = projected(n, d);
+  const nextStab = clamp(n.stats.stab + pd.stab, 0, 100);
+  const nextEnergy = clamp(n.stats.energy + pd.energy, 0, 100);
+  const de = decadenceEffect(n, issue, o);
+  const nextDec = clamp((n.decadence || 0) + de.dec, 0, 100);
+  const hits = [];
+  if (pd.stab < 0 && nextStab < 45) hits.push(`Low Stability (${Math.round(nextStab)})`);
+  if (pd.energy < 0 && Math.floor(nextEnergy / 4) < siteLevels(n)) hits.push('Grid Underpowered');
+  if (inDecadencePhase(n) && de.dec > 0 && nextDec > 25) hits.push(`Decadence Risk (${Math.round(nextDec)})`);
+  return hits;
+}
+
+export function surplusForSale(n, cat = 'product') {
+  const keep = n.ascended ? {} : riteFor(n);
+  const out = [];
+  for (const c of COMMODITIES) {
+    if (cat !== 'all' && c.cat !== cat) continue;
+    const reserve = keep[c.id] || 0;
+    const qty = Math.max(0, (n.hold[c.id]?.q || 0) - reserve);
+    if (qty > 0) out.push({ id: c.id, qty, reserve });
+  }
+  return out;
+}
+
 export const canSeedExpedition = n => !!(n?.ascended && (n.projects?.done?.includes('voidark') || n.ap >= 3500));
 
-export function buildLegacyPayload(oldNation, boonId) {
-  const prev = oldNation?.legacy || { cycles: 0, boons: [], hall: [] };
+export function buildLegacyPayload(oldNation, boonId, nextChallenge = 'none') {
+  const prev = oldNation?.legacy || { cycles: 0, boons: [], challenges: [], hall: [] };
   const boons = [...new Set([...(prev.boons || []), ...(boonId && LEGACY_BOONS.some(b => b.id === boonId) ? [boonId] : [])])];
+  const chDone = oldNation.challenge?.status === 'completed' ? oldNation.challenge.id : null;
+  const challenges = [...new Set([...(prev.challenges || []), ...(chDone ? [chDone] : [])])];
+  const validNextCh = CYCLE_CHALLENGES.some(c => c.id === nextChallenge) ? nextChallenge : 'none';
   const entry = {
     name: oldNation.name,
     doctrine: oldNation.doctrine,
@@ -897,11 +983,14 @@ export function buildLegacyPayload(oldNation, boonId) {
     ap: Math.round(oldNation.ap),
     crises: oldNation.crisesDone || 0,
     boon: boonId || null,
+    challenge: chDone,
     date: Date.now(),
   };
   return {
     cycles: (prev.cycles || 0) + 1,
     boons,
+    challenges,
+    nextChallenge: validNextCh,
     hall: [entry, ...(prev.hall || [])].slice(0, 12),
   };
 }

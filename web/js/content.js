@@ -249,6 +249,52 @@ export const LEGACY_BOONS = [
   { id: 'seed_armada', name: 'Void Vanguard', desc: 'Fleet Attack & Defence +15% and +20% extra Raid Vault protection.' },
 ];
 
+export const ACCORD_SUMMITS = [
+  {
+    id: 'corridor_compact',
+    title: 'Joint Megaproject Corridor',
+    prompt: 'Proposes linking outer sector habitats along a shared logistics corridor.',
+    o: [
+      { label: 'Co-fund the cryogenic freight spine', cost: { lm: 2400, cryo: 2 }, d: { ap: 60, econ: 4, lumen: 3 }, trust: 3, dec: -2, note: 'Raises shared commercial capacity and Accord progress.' },
+      { label: 'Open tariff-free gate transit only', cost: { lm: 600 }, d: { ap: 25, econ: 2 }, trust: 2, dec: -1, shock: { id: 'alloy', pct: 6, text: 'Accord transit pact lifts Alloy demand' }, note: 'Modest boost with higher Alloy demand on the Exchange.' },
+    ],
+  },
+  {
+    id: 'science_consortium',
+    title: 'Accord Research Consortium',
+    prompt: 'Invites your academies to pool dark-matter and antimatter telemetry.',
+    o: [
+      { label: 'Share full Phase Core lab benches', cost: { lm: 1800, core: 2, anti: 12 }, d: { ap: 85, energy: 4 }, trust: 3, dec: -2, note: 'Accelerates joint Ascension research and grid output.' },
+      { label: 'Publish open cultural & civic archives', cost: { lm: 800 }, d: { ap: 35, civil: 3, polit: 3 }, trust: 5, dec: -4, note: 'Strengthens Civic Trust across federated worlds.' },
+    ],
+  },
+  {
+    id: 'trade_fair',
+    title: 'Lattice Cultural & Exchange Fair',
+    prompt: 'Wants to host a cycle-wide festival showcasing refined metallurgy and Accord arts.',
+    o: [
+      { label: 'Sponsor the grand pavilion and artisan stalls', cost: { lm: 2000, alloy: 15 }, d: { ap: 45, stab: 6, civil: 2 }, trust: 6, dec: -5, shock: { id: 'cryo', pct: 7, text: 'Accord Fair spurs Cryo-Superconductor orders' }, note: 'Deeply calms unrest and lifts Cryo demand.' },
+      { label: 'Send envoys with ceremonial tokens', cost: {}, d: { ap: 20, stab: 2 }, trust: 2, dec: -1, note: 'Warm goodwill with zero resource outlay.' },
+    ],
+  },
+  {
+    id: 'frontier_patrol',
+    title: 'Joint Frontier Aid & Patrol',
+    prompt: 'Requests coordinated convoy escorts along unaligned outer lanes.',
+    o: [
+      { label: 'Dispatch joint escort fuel and hull plating', cost: { he3: 16, alloy: 12 }, d: { ap: 55, stab: 4 }, trust: 3, dec: -2, calmAll: -12, note: 'Cools outer-lane hostility across neighboring factions.' },
+      { label: 'Coordinate sensor relays passively', cost: {}, d: { ap: 25, energy: 2 }, trust: 1, dec: 0, note: 'Light coordination with no material spend.' },
+    ],
+  },
+];
+
+export const CYCLE_CHALLENGES = [
+  { id: 'none', name: 'Open Horizon', desc: 'Standard cycle with no self-imposed restrictions.' },
+  { id: 'pacifist', name: 'Accord Pacifist', desc: 'Reach Third Ascension without launching an offensive Raid, Blockade, or Siege.' },
+  { id: 'pure_civic', name: 'Pure Civic Flame', desc: 'Reach Third Ascension without ever falling into Decadence.' },
+  { id: 'austere', name: 'Zero Decrees', desc: 'Reach Third Ascension without ever forcing an Emergency Decree.' },
+];
+
 /* ---------- fleets ---------- */
 export const SHIPS = {
   raider: { name: 'Raider', atk: 4, hp: 10, beats: 'dread', cost: { lm: 60, alloy: 1 }, upkeep: 1 },
