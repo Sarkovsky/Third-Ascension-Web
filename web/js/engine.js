@@ -46,7 +46,7 @@ export function newNation(name, doctrine, world, answers, data, r = Math.random,
     queue: [], recent: [], recentK: [], hold, log: [], issue: null, last: null, ascended: false, created: Date.now(),
     civicTrust: boons.includes('seed_accord') ? 75 : 65,
     challenge: { id: validCh, status: validCh === 'none' ? 'none' : 'active' },
-    summit: null, summitsDone: 0,
+    summit: null, summitsDone: 0, contacts: {},
     legacy: { cycles: legacy?.cycles || 0, boons, challenges: Array.isArray(legacy?.challenges) ? [...new Set(legacy.challenges)] : [], hall: Array.isArray(legacy?.hall) ? legacy.hall.slice(0, 12) : [] },
   };
   if (boons.includes('seed_foundry')) {
@@ -85,6 +85,7 @@ export function migrate(n, data, r = Math.random) {
   n.protectRite ??= true;
   n.crisis ??= null; n.crisesDone ??= 0;
   n.summit ??= null; n.summitsDone ??= 0;
+  n.contacts ??= {};
   n.challenge ??= { id: 'none', status: 'none' };
   n.legacy ??= { cycles: 0, boons: [], challenges: [], hall: [] };
   n.legacy.boons ??= []; n.legacy.challenges ??= []; n.legacy.hall ??= []; n.legacy.cycles ??= 0;
@@ -393,10 +394,47 @@ export function decide(n, data, optIdx, r = Math.random, bypass = false) {
   if (o.f && !recentF.has(o.f) && !n.queue.some(q => q.id === o.f)) { n.queue.push({ id: o.f, due: n.turn + 1 + Math.floor(r() * 3) }); rep.follow = data.byId.get(o.f)?.ti; }
   n.recent.push(issue.id); if (n.recent.length > 300) n.recent.shift();
   n.recentK.push(issue.k); if (n.recentK.length > 20) n.recentK.shift();
+  recordDispatchContacts(n, issue, o.x, n.turn + 1);
   log(n, `${issue.ti}: ${o.x}`, 'decision');
   endTurn(n, rep, r, data);
   n.last = rep; n.issue = null;
   return rep;
+}
+
+const CONTACT_FIRST_RE = /\b(Maren|Taveth|Ilsa|Corin|Odalys|Brannoch|Yuki|Idris|Sefa|Joren|Lyra|Kaito|Amara|Dov|Nessa|Rook|Imani|Tomas|Vesper|Anselm)\s+(Okoye|Tal|Voss|Reyes|Halden|Ruun|Castellan|Imura|Brandt|Adeyemi|Quill|Navarro|Strand|Oyelaran|Mbeki|Sorrel|Kovac)\b/g;
+const CONTACT_PLACE_RE = /\b[Tt]he\s+(?:world of [A-Z][a-z]+|[A-Z][a-z]+\s+(?:system|Reach))\b/g;
+const CONTACT_ORG_RE = /\b[Tt]he\s+[A-Z][a-z]+\s+(?:Concord|Dominion|League|Combine|Protectorate|Syndicate|Guild|Union|Cartel|Assembly|Fellowship|Consortium)\b|\b(?:[Tt]he\s+)?(?:Church of the Second Dawn|Nostalgia League|Ascension Council|Ministry of Gates)\b/g;
+
+function recordDispatchContacts(n, issue, choiceLabel, turn) {
+  n.contacts ??= {};
+  const txt = `${issue.ti} ${issue.p}`;
+  const places = [...(txt.match(CONTACT_PLACE_RE) || [])].map(s => s.replace(/^The\s+/, 'the '));
+  const orgs = [...(txt.match(CONTACT_ORG_RE) || [])].map(s => s.replace(/^The\s+/, 'the ').replace(/^the (Church|Nostalgia|Ascension|Ministry)/, '$1'));
+  const place = places[0] || '', org = orgs[0] || '';
+  const upsert = (kind, name, extra = {}) => {
+    const k = `${kind}:${name.toLowerCase().replace(/^the\s+/, '')}`;
+    const prev = n.contacts[k];
+    n.contacts[k] = {
+      kind,
+      name,
+      role: extra.role || prev?.role || '',
+      org: extra.org || prev?.org || '',
+      place: extra.place || prev?.place || '',
+      firstTurn: prev?.firstTurn || turn,
+      lastTurn: turn,
+      count: (prev?.count || 0) + 1,
+      lastIssue: issue.ti,
+      lastChoice: choiceLabel,
+    };
+  };
+  for (const m of txt.matchAll(CONTACT_FIRST_RE)) upsert('person', m[0], { org, place });
+  for (const o of orgs) upsert('faction', o, { place });
+  for (const p of places) upsert('place', p);
+  const keys = Object.keys(n.contacts);
+  if (keys.length > 60) {
+    keys.sort((a, b) => (n.contacts[a].lastTurn || 0) - (n.contacts[b].lastTurn || 0));
+    for (const drop of keys.slice(0, keys.length - 60)) delete n.contacts[drop];
+  }
 }
 
 function endTurn(n, rep, r, data) {

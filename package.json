@@ -7,7 +7,7 @@
     "dev": "node server.js",
     "start": "node server.js",
     "build": "node -e \"import('fs').then(fs => { if (!fs.existsSync('web/index.html')) process.exit(1); console.log('Static build verified.'); })\"",
-    "lint": "node --check server.js && node --check web/js/app.js && node --check web/js/cloud.js && node --check web/js/combat.js && node --check web/js/comms.js && node --check web/js/content.js && node --check web/js/engine.js && node --check web/js/firebase-config.js && node --check web/js/market.js && npx eslint firestore.rules"
+    "lint": "node --check server.js && node --check web/js/app.js && node --check web/js/audio.js && node --check web/js/cloud.js && node --check web/js/combat.js && node --check web/js/comms.js && node --check web/js/content.js && node --check web/js/engine.js && node --check web/js/entities.js && node --check web/js/firebase-config.js && node --check web/js/market.js && npx eslint firestore.rules"
   },
   "dependencies": {
     "express": "^5.3.0"

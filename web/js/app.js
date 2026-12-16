@@ -5,15 +5,30 @@ import { TYPES, count, fleetLine } from './combat.js';
 import * as E from './engine.js';
 import * as C from './cloud.js';
 import { audio } from './audio.js';
+import * as ENT from './entities.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (x, d = 0) => Number(x).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
 const sign = x => (x > 0 ? '+' : '') + x;
 const CN = Object.fromEntries(COMMODITIES.map(c => [c.id, c]));
+const linkTxt = (txt, issue = null) => (S.nation ? ENT.linkify(txt, S.nation, issue, esc) : esc(txt));
+const entBtn = (kind, name, label = name, extra = {}) => {
+  const attrs = [
+    `type="button"`,
+    `class="ent-link ent-${esc(kind)}"`,
+    `data-ent-kind="${esc(kind)}"`,
+    `data-ent-name="${esc(name)}"`,
+    extra.id ? `data-ent-id="${esc(extra.id)}"` : '',
+    extra.role ? `data-ent-role="${esc(extra.role)}"` : '',
+    extra.org ? `data-ent-org="${esc(extra.org)}"` : '',
+    extra.place ? `data-ent-place="${esc(extra.place)}"` : '',
+  ].filter(Boolean).join(' ');
+  return `<button ${attrs}>${esc(label)}</button>`;
+};
 
 const S = { data: null, nation: null, market: null, view: 'title', codexFrom: 'title', tab: 'council', comm: 'he3', qty: 10, pickDoc: 'vigil', world: 'gasmoon', answers: [0, 0, 0],
-  draftName: '', busy: false, confirmReset: false, confirmSeed: false, confirmGuard: null, auditHideTurn: -1, seedBoon: 'seed_reactor', nextChallenge: 'none', startChallenge: null, pendingLegacy: null, target: null, mission: 'raid', send: { raider: 0, lancer: 0, dread: 0 } };
+  draftName: '', busy: false, confirmReset: false, confirmSeed: false, confirmGuard: null, auditHideTurn: -1, seedBoon: 'seed_reactor', nextChallenge: 'none', startChallenge: null, pendingLegacy: null, target: null, mission: 'raid', send: { raider: 0, lancer: 0, dread: 0 }, entity: null };
 const fmtDur = ms => {
   const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s` : `${m}m ${String(sec).padStart(2, '0')}s`;
@@ -64,6 +79,48 @@ async function boot() {
   render();
 }
 
+function renderEntityBubble() {
+  const modal = $('entity-modal');
+  if (!modal) return;
+  if (!S.entity || !S.nation || S.view !== 'game') {
+    modal.hidden = true;
+    modal.innerHTML = '';
+    return;
+  }
+  const card = ENT.buildEntityCard(S.entity, S.nation, S.data, S.market);
+  const kindLabel = { office: 'Council Office', nation: 'Your Civilization', homeworld: 'Homeworld', rival: 'Sector Rival', faction: 'Faction & Polity', place: 'Sector Locale', person: 'Persona' }[card.kind] || 'Dossier';
+  const linksHtml = card.links?.length
+    ? `<div class="ent-sec"><h3>Connected</h3><div class="row ent-links">${card.links.map(l => entBtn(l.kind, l.name, l.name, l)).join('')}</div></div>`
+    : '';
+  modal.hidden = false;
+  modal.innerHTML = `<div class="ent-backdrop" id="entity-backdrop">
+    <section class="ent-bubble" role="dialog" aria-modal="true" aria-label="${esc(card.name)} dossier">
+      <div class="ent-head">
+        <div class="ent-pic"><img src="${esc(card.portrait)}" alt="${esc(card.name)}" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div>
+        <div class="ent-head-info">
+          <div class="row" style="gap:8px;justify-content:space-between;align-items:center">
+            <span class="kicker">${esc(kindLabel)}</span>
+            ${card.badge ? `<span class="tag ${esc(card.badgeCls)}">${esc(card.badge)}</span>` : ''}
+          </div>
+          <h2>${esc(card.name)}</h2>
+          <p class="ent-sub">${esc(card.subtitle)}</p>
+        </div>
+        <button type="button" class="ghost ent-close" data-a="close-entity" aria-label="Close dossier">✕</button>
+      </div>
+      <p class="ent-sum">${esc(card.summary)}</p>
+      <div class="ent-sec">
+        <h3>Your Interconnection</h3>
+        <ul>${card.interconnection.map(line => `<li>${esc(line)}</li>`).join('')}</ul>
+      </div>
+      <div class="ent-sec">
+        <h3>${S.nation.issue && !S.nation.showLast && S.tab === 'council' ? 'Relevance to This Dispatch' : 'Strategic Relevance'}</h3>
+        <div class="ent-rel"><p>${esc(card.relevance)}</p></div>
+      </div>
+      ${linksHtml}
+    </section>
+  </div>`;
+}
+
 /* ---------- shell ---------- */
 function render() {
   const v = S.view;
@@ -72,6 +129,7 @@ function render() {
   if (v === 'game') $('tabs').innerHTML = tabs();
   $('view').innerHTML = { title: vTitle, lore: () => vLore('intro'), codex: () => vLore('codex'), doctrine: vDoctrine, founding: vFounding, game: vGame }[v]();
   if (v === 'game' && S.tab === 'market') drawChart();
+  renderEntityBubble();
 }
 
 function account() {
@@ -180,7 +238,7 @@ function hud() {
     : '';
   const cap = dispatchMax(n.tier);
   const dBadge = pref.bypass ? '∞ (Beta bypass)' : `${n.dispatches}/${cap} dispatches`;
-  return `<div class="hud"><div class="top"><div><span class="nm">${esc(n.name)}</span> <span class="pill" style="color:${d.color}">${d.name}</span> <span class="tag beta">BETA</span></div>
+  return `<div class="hud"><div class="top"><div><span class="nm">${entBtn('nation', n.name, n.name)}</span> <span class="pill" style="color:${d.color}">${d.name}</span> <span class="tag beta">BETA</span></div>
   <div class="row" style="gap:10px"><span class="small mute">${TIERS[n.tier - 1].name} · ${TIERS[n.tier - 1].sub} · turn ${n.turn} · ${dBadge}</span><button class="ghost audio-btn" data-a="audio" aria-pressed="${audio.isEnabled()}" title="Toggle ambient space audio &amp; cues">${audio.isEnabled() ? 'Audio: ON' : 'Audio: OFF'}</button></div></div>
   ${resStrip(n)}${decBar}
   ${alerts.length ? `<div class="alert">${alerts.map(esc).join(' · ')}</div>` : ''}
@@ -222,9 +280,9 @@ function sidePanel() {
 }
 function vComms() {
   const n = S.nation, open = S.openMail;
-  return `<section class="card"><h2>Comms</h2><p class="small mute">News, market briefs and intelligence. Nothing here needs an answer, but it often hints at what's coming.</p>
+  return `<section class="card"><h2>Comms</h2><p class="small mute">News, market briefs and intelligence. Tap any nation, faction, place or contact inside a brief to inspect them.</p>
   <div class="row" style="margin-bottom:8px"><button class="ghost" data-a="readall">Mark all read</button></div>
-  ${n.mail.map(m => `<article class="mailrow ${m.read ? '' : 'new'} ${m.tag}"><button class="mail" data-mail="${m.id}"><span class="small mute">${esc(m.from)} · turn ${m.t}</span><b>${esc(m.subj)}</b></button>${open === m.id ? `<div class="mailbody">${esc(m.body).replace(/\n/g, '<br>')}</div>` : ''}</article>`).join('') || '<p class="mute">Your inbox is empty.</p>'}</section>`;
+  ${n.mail.map(m => `<article class="mailrow ${m.read ? '' : 'new'} ${m.tag}"><button class="mail" data-mail="${m.id}"><span class="small mute">${esc(m.from)} · turn ${m.t}</span><b>${esc(m.subj)}</b></button>${open === m.id ? `<div class="mailbody"><div class="small mute" style="margin-bottom:6px">From ${linkTxt(m.from)} · turn ${m.t}</div>${linkTxt(m.body).replace(/\n/g, '<br>')}</div>` : ''}</article>`).join('') || '<p class="mute">Your inbox is empty.</p>'}</section>`;
 }
 const LBL = { econ: 'Economy', civil: 'Civil Freedom', polit: 'Political Freedom', energy: 'Energy', lumen: 'Lumen Income', stab: 'Stability', ap: 'Ascension' };
 const chips = d => Object.entries(d).filter(([, v]) => v).map(([k, v]) => `<span class="chip ${v > 0 ? 'up' : 'dn'}">${sign(Math.round(v * 10) / 10)} ${LBL[k]}</span>`).join('');
@@ -240,8 +298,8 @@ function vCrisisBanner(n) {
       <p class="kicker" style="color:#e7a6ff">Long Dawn Crisis · Post-Ascension</p>
       <span class="tag f">${left} turn${left === 1 ? '' : 's'} left</span>
     </div>
-    <h3>${esc(cr.title)}</h3>
-    <p>${esc(cr.prompt)}</p>
+    <h3>${linkTxt(cr.title)}</h3>
+    <p>${linkTxt(cr.prompt)}</p>
     ${cr.o.map((o, idx) => {
       const miss = [];
       if ((o.cost?.lm || 0) > n.treasury) miss.push(`${fmt(o.cost.lm - n.treasury)} Lm`);
@@ -257,13 +315,15 @@ function vSummitBanner(n) {
   if (!n.summit) return '';
   const sm = ACCORD_SUMMITS.find(x => x.id === n.summit.id);
   if (!sm) return '';
+  const rvObj = n.rivals.find(r => r.name.toLowerCase() === String(n.summit.rv || '').toLowerCase());
+  const rvLink = entBtn(rvObj ? 'rival' : 'faction', n.summit.rv, n.summit.rv, rvObj ? { id: rvObj.id } : {});
   return `<section class="card summit">
     <div class="row" style="justify-content:space-between;margin-bottom:6px">
-      <p class="kicker" style="color:var(--good)">Accord Summit · ${esc(n.summit.rv)}</p>
+      <p class="kicker" style="color:var(--good)">Accord Summit · ${rvLink}</p>
       <span class="tag dip-fed">No dispatch cost</span>
     </div>
-    <h3>${esc(sm.title)}</h3>
-    <p>${esc(n.summit.rv)} ${esc(sm.prompt.charAt(0).toLowerCase() + sm.prompt.slice(1))}</p>
+    <h3>${linkTxt(sm.title)}</h3>
+    <p>${rvLink} ${linkTxt(sm.prompt.charAt(0).toLowerCase() + sm.prompt.slice(1))}</p>
     ${sm.o.map((o, idx) => {
       const miss = [];
       if ((o.cost?.lm || 0) > n.treasury) miss.push(`${fmt(o.cost.lm - n.treasury)} Lm`);
@@ -362,14 +422,25 @@ function vCouncil() {
   const n = S.nation;
   E.syncDispatches(n);
   if (n.showLast && n.last) return vResult(n.last);
-  const warn = n.incoming.map(x => { const rv = n.rivals.find(r => r.id === x.rv); return `<div class="alert row" style="justify-content:space-between"><span>${esc(rv.name)}'s ${x.kind} fleet (${count(x.ships)} ships) arrives in ${x.arrive - n.turn} turn${x.arrive - n.turn > 1 ? 's' : ''}.</span><button class="ghost" data-tab="fleet">Prepare</button></div>`; }).join('');
+  const warn = n.incoming.map(x => { const rv = n.rivals.find(r => r.id === x.rv); return `<div class="alert row" style="justify-content:space-between"><span>${entBtn('rival', rv.name, rv.name, { id: rv.id })}'s ${x.kind} fleet (${count(x.ships)} ships) arrives in ${x.arrive - n.turn} turn${x.arrive - n.turn > 1 ? 's' : ''}.</span><button class="ghost" data-tab="fleet">Prepare</button></div>`; }).join('');
   if (!pref.bypass && n.dispatches <= 0) return vRecess(n, warn);
   if (!n.issue) { n.issue = E.drawIssue(n, S.data, S.market); persist(); }
   const i = S.data.byId.get(n.issue.id), mode = pref.hints, adv = mode === 'advisors' ? E.advise(n, i) : [];
   const emerg = E.emergency(n, i);
   const tip = n.turn < TIPS.length ? `<div class="card tip"><b>Tip ${n.turn + 1} of ${TIPS.length}.</b> ${esc(TIPS[n.turn])}</div>` : '';
+  const rosterRaw = ENT.extractEntitiesFromText(`${i.ti} ${i.p} ${i.o.map(o => o.x).join(' ')}`, i);
+  const roster = rosterRaw.map(it => {
+    const rv = (it.kind === 'faction' || it.kind === 'rival') ? n.rivals.find(r => r.name.toLowerCase() === it.name.toLowerCase()) : null;
+    return rv ? { ...it, kind: 'rival', id: rv.id, name: rv.name } : it;
+  });
+  const advisorBar = `<div class="adv-bar">
+    <span class="adv-bar-lbl">Advisors</span>
+    ${['Treasurer', 'Speaker', 'Marshal'].map(nm => entBtn('office', nm, nm)).join('')}
+    ${roster.length ? `<span class="adv-bar-lbl" style="margin-left:6px">Named</span>${roster.map(it => entBtn(it.kind, it.name, it.name, it)).join('')}` : ''}
+  </div>`;
   const main = `${warn}${vCrisisBanner(n)}${vSummitBanner(n)}${vAuditBanner(n)}${tip}<article class="card issue"><div class="meta"><span class="tag ${i.c === 'Decadence' ? 'dec-tag' : ''}">${esc(i.c)}</span><span>${TIERS[i.t - 1].name}</span>${n.issue.follow ? '<span class="tag f">Follow-up</span>' : ''}<span>Dispatch ${n.turn + 1}</span></div>
-  <h2>${esc(i.ti)}</h2><p>${esc(i.p)}</p>
+  <h2>${linkTxt(i.ti, i)}</h2><p>${linkTxt(i.p, i)}</p>
+  ${advisorBar}
   ${i.o.map((o, j) => { const { d, bonusLumen } = E.effectiveDeltas(n, i, o), pd = E.projected(n, d), de = E.decadenceEffect(n, i, o);
     const who = adv.filter(a => a.pick === j).map(a => a.name);
     const extra = (o.c ? `<span class="chip c">${o.c} ${o.p > 0 ? '▲' : '▼'}</span>` : '') + (bonusLumen ? `<span class="chip up">+${bonusLumen} Lumen</span>` : '');
@@ -387,12 +458,12 @@ function vCouncil() {
 function vResult(r) {
   const n = S.nation;
   const mfgTxt = r.mfg && Object.keys(r.mfg).length ? ` · refined ${Object.entries(r.mfg).map(([k, v]) => `+${v} ${CN[k].short}`).join(', ')}` : '';
-  return `<div class="lay"><div><article class="card result ${r.events.some(e => /Third Ascension/.test(e)) ? 'ascend' : ''}"><p class="kicker">Outcome · turn ${n.turn}</p><h2>${esc(r.title)}</h2>
-  <p class="mute">You chose: ${esc(r.choice)}</p><p>${esc(r.outcome)}</p>
+  return `<div class="lay"><div><article class="card result ${r.events.some(e => /Third Ascension/.test(e)) ? 'ascend' : ''}"><p class="kicker">Outcome · turn ${n.turn}</p><h2>${linkTxt(r.title)}</h2>
+  <p class="mute">You chose: ${linkTxt(r.choice)}</p><p>${linkTxt(r.outcome)}</p>
   <div class="chips">${r.cost ? costChips(r.cost) : ''}${chips(r.d)}${decChips(r.dec, true)}${r.shocks.map(s => `<span class="chip c">${esc(s.name)} ${sign(s.pct)}%</span>`).join('')}${r.bonusLumen ? `<span class="chip up">+${r.bonusLumen} Lumen bonus</span>` : ''}</div>
   <p class="small mute" style="margin-top:12px">This turn: ${sign(fmt(r.income))} Lumen after fleet upkeep · extractors ${typeof r.prod === 'object' ? RAW_COMMODITIES.filter(c => r.prod[c.id]).map(c => `+${r.prod[c.id]} ${c.short}`).join(', ') || 'idle' : `+${r.prod}`}${mfgTxt}${r.fuel ? ` · fleet fuel −${r.fuel} He-3` : ''} · +${r.passive} Ascension Points.</p>
-  ${r.follow ? `<div class="ev">A follow-up is coming: <b>${esc(r.follow)}</b></div>` : ''}
-  ${r.events.map(e => `<div class="ev">${esc(e)}</div>`).join('')}
+  ${r.follow ? `<div class="ev">A follow-up is coming: <b>${linkTxt(r.follow)}</b></div>` : ''}
+  ${r.events.map(e => `<div class="ev">${linkTxt(e)}</div>`).join('')}
   <div class="row" style="margin-top:14px"><button class="pri" data-a="next">${pref.bypass || n.dispatches > 0 ? 'Next dispatch' : 'Continue'}</button><button class="ghost" data-tab="market">Market</button><button class="ghost" data-tab="comms">Comms${M.unread(n) ? ` (${M.unread(n)})` : ''}</button></div></article></div><aside>${sidePanel()}</aside></div>`;
 }
 
@@ -414,6 +485,7 @@ async function choose(j) {
     }
   }
   S.confirmGuard = null;
+  S.entity = null;
   S.busy = true;
   try {
     const rep = E.decide(n, S.data, j, Math.random, pref.bypass);
@@ -650,11 +722,11 @@ function vFleet() {
       + ((n.tier >= 3 || n.ascended) && !isFed && !isVas
         ? `<button class="ghost" data-federate="${r.id}" ${fedErr ? `disabled title="${esc(fedErr)}"` : ''}>Federate</button><button class="ghost" data-subjugate="${r.id}" ${subErr ? `disabled title="${esc(subErr)}"` : ''}>Subjugate</button>`
         : '');
-    return `<div class="proj"><div><b style="color:${DOCTRINES[r.doctrine].color}">${esc(r.name)}</b> ${statusBadge}<br><span class="small">Power ${fmt(Q)} · ${count(r.fleet)} ships · produces ${CN[r.prod].short} · hostility ${Math.round(r.hostility)}</span>${r.calmUntil > n.turn ? `<br><span class="small up">Blockaded for ${r.calmUntil - n.turn} turns</span>` : ''}</div>
+    return `<div class="proj"><div><b style="color:${DOCTRINES[r.doctrine].color}">${entBtn('rival', r.name, r.name, { id: r.id })}</b> ${statusBadge}<br><span class="small">Power ${fmt(Q)} · ${count(r.fleet)} ships · produces ${CN[r.prod].short} · hostility ${Math.round(r.hostility)}</span>${r.calmUntil > n.turn ? `<br><span class="small up">Blockaded for ${r.calmUntil - n.turn} turns</span>` : ''}</div>
     <div class="row">${atkBtn}${dipBtns}</div></div>`;
   }).join('');
   const plan = rv ? (() => { const err = E.canLaunch(n, rv, S.mission, S.send);
-    return `<section class="card" id="plan"><h3>Attack ${esc(rv.name)}</h3><p class="small mute">Their fleet: ${fleetLine(rv.fleet)}. Your power ${fmt(P)}, theirs ${fmt(E.rivalPower(rv))}.</p>
+    return `<section class="card" id="plan"><h3>Attack ${entBtn('rival', rv.name, rv.name, { id: rv.id })}</h3><p class="small mute">Their fleet: ${fleetLine(rv.fleet)}. Your power ${fmt(P)}, theirs ${fmt(E.rivalPower(rv))}.</p>
     <div class="row">${Object.entries(MISSIONS).map(([k, x]) => `<button data-mission="${k}" aria-pressed="${S.mission === k}" class="${S.mission === k ? 'pri' : ''}">${x.name}</button>`).join('')}</div>
     <p class="small">${esc(MISSIONS[S.mission].desc)}</p>
     ${TYPES.map(t => `<div class="sbar"><span>${SHIPS[t].name}s</span><input type="range" id="send-${t}" min="0" max="${n.fleet[t]}" value="${Math.min(S.send[t], n.fleet[t])}" aria-label="${SHIPS[t].name}s to send"><span>${Math.min(S.send[t], n.fleet[t])}</span></div>`).join('')}
@@ -665,12 +737,12 @@ function vFleet() {
   ${n.turn <= PROTECT_TURNS ? `<p class="small up">Founding protection: rivals can't attack you until turn ${PROTECT_TURNS + 1}.</p>` : n.shieldUntil > n.turn ? `<p class="small up">Shielded after the last attack for ${n.shieldUntil - n.turn} turns.</p>` : ''}
   ${yard ? `<p class="small mute">Ships ${count(n.fleet) + E.inTransit(n)} / ${E.fleetCap(n)} · upkeep ${E.upkeep(n)} Lm and ${Math.ceil(count(n.fleet) / FUEL_PER_SHIPS)} He-3 a turn (you hold ${n.hold.he3.q}).</p>${n.fuelStarved ? '<p class="small dn">Out of fuel: attack and defence are down by a quarter.</p>' : ''}${TYPES.map(shipRow).join('')}` : '<p>Build a <b>Naval Yard</b> in Projects to commission ships and launch missions. Until then, your home guard and a Planetary Shield are your defence.</p>'}</section>
   <section class="card"><h2>Threats and missions</h2>
-  ${n.incoming.map(x => `<div class="alert">${esc(n.rivals.find(r => r.id === x.rv).name)}: ${x.kind} with ${fleetLine(x.ships)}, arriving in ${x.arrive - n.turn} turn${x.arrive - n.turn > 1 ? 's' : ''}.</div>`).join('') || '<p class="mute small">No hostile fleets inbound.</p>'}
-  ${n.missions.map(x => `<div class="ev">Your ${x.kind} on ${esc(n.rivals.find(r => r.id === x.rv).name)} (${fleetLine(x.ships)}) arrives in ${x.arrive - n.turn} turn${x.arrive - n.turn > 1 ? 's' : ''}.</div>`).join('')}
+  ${n.incoming.map(x => { const rv = n.rivals.find(r => r.id === x.rv); return `<div class="alert">${entBtn('rival', rv.name, rv.name, { id: rv.id })}: ${x.kind} with ${fleetLine(x.ships)}, arriving in ${x.arrive - n.turn} turn${x.arrive - n.turn > 1 ? 's' : ''}.</div>`; }).join('') || '<p class="mute small">No hostile fleets inbound.</p>'}
+  ${n.missions.map(x => { const rv = n.rivals.find(r => r.id === x.rv); return `<div class="ev">Your ${x.kind} on ${entBtn('rival', rv.name, rv.name, { id: rv.id })} (${fleetLine(x.ships)}) arrives in ${x.arrive - n.turn} turn${x.arrive - n.turn > 1 ? 's' : ''}.</div>`; }).join('')}
   <p class="small mute">Raiders beat Dreadnoughts, Lancers beat Raiders, Dreadnoughts beat Lancers.</p></section>
   ${plan}
-  <section class="card"><h2>Rival nations</h2><p class="small mute">Attack nations within 50%–200% of your power (${fmt(P)}), or sign 10-turn non-aggression pacts. ${(n.tier >= 3 || n.ascended) ? 'In Type III+, Federate peaceful neighbors (4,500 Lm, 3 Cryo-Cond, 2 Phase Cores · Hostility ≤ 35 · Trust ≥ 60) or Subjugate weaker rivals (20 He-3 · 1.35× power).' : ''}</p>${rivals}</section>
-  <section class="card"><h2>Battle reports</h2>${n.reports.length ? n.reports.map(r => `<div class="log"><span class="small mute">Turn ${r.t}</span> <b class="${r.win ? 'up' : 'dn'}">${esc(r.title)}</b>${r.lines.map(l => `<br><span class="small">${esc(l)}</span>`).join('')}</div>`).join('') : '<p class="mute">No battles yet.</p>'}</section></div>`;
+  <section class="card"><h2>Rival nations</h2><p class="small mute">Tap any rival name for their full diplomatic &amp; military dossier. Attack nations within 50%–200% of your power (${fmt(P)}), or sign 10-turn non-aggression pacts. ${(n.tier >= 3 || n.ascended) ? 'In Type III+, Federate peaceful neighbors (4,500 Lm, 3 Cryo-Cond, 2 Phase Cores · Hostility ≤ 35 · Trust ≥ 60) or Subjugate weaker rivals (20 He-3 · 1.35× power).' : ''}</p>${rivals}</section>
+  <section class="card"><h2>Battle reports</h2>${n.reports.length ? n.reports.map(r => `<div class="log"><span class="small mute">Turn ${r.t}</span> <b class="${r.win ? 'up' : 'dn'}">${linkTxt(r.title)}</b>${r.lines.map(l => `<br><span class="small">${linkTxt(l)}</span>`).join('')}</div>`).join('') : '<p class="mute">No battles yet.</p>'}</section></div>`;
 }
 
 /* ---------- nation ---------- */
@@ -766,7 +838,7 @@ function vDossier(n) {
     </div>
     <div class="dossier-grid">
       <div>${mapSvg}</div>
-      <div class="horizons">${items.map(it => `<div class="horizon ${it.cls}"><div class="horizon-head"><b>${esc(it.title)}</b><span class="tag">${esc(it.badge)}</span></div><p class="small" style="margin:0">${esc(it.body)}</p></div>`).join('')}</div>
+      <div class="horizons">${items.map(it => `<div class="horizon ${it.cls}"><div class="horizon-head"><b>${linkTxt(it.title)}</b><span class="tag">${esc(it.badge)}</span></div><p class="small" style="margin:0">${linkTxt(it.body)}</p></div>`).join('')}</div>
     </div>
   </section>`;
 }
@@ -818,6 +890,30 @@ function vLegacyCard(n) {
     ${boonRow}${chRow}${seedBlock}${hallBlock}
   </section>`;
 }
+function vContactsCard(n) {
+  const recList = Object.values(n.contacts || {}).sort((a, b) => (b.lastTurn || 0) - (a.lastTurn || 0));
+  const rivalCards = n.rivals.map(r => {
+    const st = r.status === 'federated' ? 'Accord Ally' : r.status === 'vassal' ? 'Vassal' : r.status === 'pact' && r.pactUntil > n.turn ? `Pact (${r.pactUntil - n.turn}t)` : `Hostility ${Math.round(r.hostility)}`;
+    return `<div class="contact-item"><div>${entBtn('rival', r.name, r.name, { id: r.id })}</div><span class="small mute">${esc(DOCTRINES[r.doctrine].name)} · ${esc(CN[r.prod].short)} · ${esc(st)}</span></div>`;
+  }).join('');
+  const contactCards = recList.slice(0, 18).map(c => {
+    const sub = [c.role, c.org, c.place].filter(Boolean).join(' · ') || { person: 'Persona', faction: 'Faction', place: 'Sector Locale' }[c.kind] || c.kind;
+    return `<div class="contact-item"><div>${entBtn(c.kind, c.name, c.name, { role: c.role, org: c.org, place: c.place })}</div><span class="small mute">${esc(sub)}</span><span class="small mute">${c.count}× · turn ${c.lastTurn} (${esc(c.lastIssue)})</span></div>`;
+  }).join('');
+  return `<section class="card" style="grid-column:1/-1">
+    <div class="row" style="justify-content:space-between;margin-bottom:4px">
+      <h2>Network &amp; Contacts</h2>
+      <span class="tag">${n.rivals.length} Rivals · ${recList.length} Contacts</span>
+    </div>
+    <p class="small mute">Tap any figure, faction, place, or rival to view your history and current interconnection.</p>
+    <div class="mkt-sec" style="margin-top:8px">Council Offices</div>
+    <div class="row" style="gap:10px 16px">${['Treasurer', 'Speaker', 'Marshal', 'Fleet Marshal', 'Office of Intelligence', 'Lattice Exchange desk'].map(nm => entBtn('office', nm, nm)).join('')}</div>
+    <div class="mkt-sec">Sector Rivals</div>
+    <div class="contacts-list">${rivalCards}</div>
+    <div class="mkt-sec">Encountered Personas, Factions &amp; Locales</div>
+    ${recList.length ? `<div class="contacts-list">${contactCards}</div>` : '<p class="small mute">Answer Council dispatches to log recurring personas, syndicates, and star locales here.</p>'}
+  </section>`;
+}
 function vNation() {
   const n = S.nation, d = DOCTRINES[n.doctrine], w = HOMEWORLDS[n.world];
   const steps = [...TIERS.map(t => ({ name: t.name, sub: t.sub, at: E.tierAt(n, t.n), on: n.tier >= t.n })), { name: 'Ascension', sub: 'Galaxy', at: ASCENSION_AT, on: n.ascended }];
@@ -826,14 +922,15 @@ function vNation() {
   return `<div class="grid2"><section class="card"><h2 style="color:${d.color}">${d.name}</h2><p class="kicker" style="color:var(--mute)">${d.title}${n.doctrine !== n.origin ? ` · founded as ${DOCTRINES[n.origin].name}` : ''}</p>
   ${compass(n)}<p class="small mute">Your doctrine drifts with your stats: freedoms pull you toward Web, Economy over Stability pulls you toward Expansion.</p>
   <p><b class="up">${esc(d.perk[0])}:</b> ${esc(d.perk[1])}<br><b class="dn">${esc(d.weak[0])}:</b> ${esc(d.weak[1])}</p></section>
-  <section class="card"><h2>State of the civilization</h2><p class="small mute">${esc(w.name)}: produces ${CN[w.prod].name}.</p>${chBadge}${statBars({ ...n.stats, ap: n.ap })}
+  <section class="card"><h2>State of the civilization</h2><p class="small mute">${entBtn('homeworld', w.name, w.name)}: produces ${CN[w.prod].name}.</p>${chBadge}${statBars({ ...n.stats, ap: n.ap })}
   <p class="small mute" style="margin-top:10px">Each turn: ${sign(E.incomePerTurn(n))} Lumen after upkeep, +${E.production(n)} ${CN[w.prod].short}, +${E.passiveAP(n)} Ascension Points. Stability drifts toward a level set by your Economy and how balanced your freedoms are.</p>
   <h3 style="margin-top:16px">The climb</h3><div class="ladder">${steps.map(s => `<div class="${s.on ? 'on' : ''}"><b>${s.name}</b>${s.sub}<br><span class="mute">${fmt(s.at)} AP</span></div>`).join('')}</div>
   <p class="small mute">Each step also needs ${PROJECTS_PER_TIER} working projects from the stage before it.</p></section>
   ${vDecadenceCard(n)}
   ${vLegacyCard(n)}
   ${vDossier(n)}
-  <section class="card"><h2>Chronicle</h2>${n.log.slice(0, 25).map(l => `<div class="log"><span class="small mute">Turn ${l.t}</span> ${esc(l.text)}</div>`).join('') || '<p class="mute">No entries yet.</p>'}</section>
+  ${vContactsCard(n)}
+  <section class="card"><h2>Chronicle</h2>${n.log.slice(0, 25).map(l => `<div class="log"><span class="small mute">Turn ${l.t}</span> ${linkTxt(l.text)}</div>`).join('') || '<p class="mute">No entries yet.</p>'}</section>
   <section class="card"><h2>Settings</h2>${account()}
   <p style="margin:14px 0 6px"><b>Dispatch hints</b></p><div class="row">${[['advisors', 'Advisors'], ['exact', 'Exact numbers'], ['off', 'None']].map(([k, l]) => `<button data-hints="${k}" class="${pref.hints === k ? 'pri' : ''}">${l}</button>`).join('')}</div>
   <p class="small mute">Advisors show direction only and who backs each option. Exact numbers make choices easier and less interesting.</p>
@@ -854,11 +951,18 @@ function vHow() {
 
 /* ---------- events ---------- */
 document.addEventListener('click', async e => {
+  if (e.target?.id === 'entity-backdrop') { S.entity = null; renderEntityBubble(); return; }
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   audio.unlockIfEnabled();
   const n = S.nation, ds = b.dataset;
+  if (ds.entName) {
+    S.entity = { kind: ds.entKind || 'person', name: ds.entName, id: ds.entId || '', role: ds.entRole || '', org: ds.entOrg || '', place: ds.entPlace || '' };
+    renderEntityBubble();
+    return;
+  }
+  if (ds.a === 'close-entity') { S.entity = null; renderEntityBubble(); return; }
   if (ds.tab) {
-    S.tab = ds.tab; S.confirmReset = false; S.confirmSeed = false; S.confirmGuard = null;
+    S.tab = ds.tab; S.confirmReset = false; S.confirmSeed = false; S.confirmGuard = null; S.entity = null;
     if (ds.tab === 'market') C.getMarket().then(m => { S.market = m; if (S.view === 'game' && S.tab === 'market') render(); }).catch(() => {});
     render(); scrollTo(0, 0); return;
   }
@@ -914,16 +1018,16 @@ document.addEventListener('click', async e => {
   if (a === 'cancelplan') { S.target = null; render(); }
   if (a === 'readall') { n.mail.forEach(m => m.read = true); persist(); render(); }
   if (a === 'continue') { S.view = 'game'; S.tab = 'council'; render(); scrollTo(0, 0); }
-  if (a === 'new') { S.view = 'lore'; render(); scrollTo(0, 0); }
-  if (a === 'codex') { S.codexFrom = S.view === 'game' ? 'game' : 'title'; S.view = 'codex'; render(); scrollTo(0, 0); }
-  if (a === 'title') { S.view = 'title'; S.confirmReset = false; S.confirmSeed = false; S.confirmGuard = null; render(); scrollTo(0, 0); }
+  if (a === 'new') { S.entity = null; S.view = 'lore'; render(); scrollTo(0, 0); }
+  if (a === 'codex') { S.entity = null; S.codexFrom = S.view === 'game' ? 'game' : 'title'; S.view = 'codex'; render(); scrollTo(0, 0); }
+  if (a === 'title') { S.entity = null; S.view = 'title'; S.confirmReset = false; S.confirmSeed = false; S.confirmGuard = null; render(); scrollTo(0, 0); }
   if (a === 'todoctrine') { S.view = 'doctrine'; render(); scrollTo(0, 0); }
-  if (a === 'next') { n.showLast = false; S.confirmGuard = null; persist(); render(); scrollTo(0, 0); }
+  if (a === 'next') { S.entity = null; n.showLast = false; S.confirmGuard = null; persist(); render(); scrollTo(0, 0); }
   if (a === 'found') {
     const leg = S.pendingLegacy || C.loadLegacy();
     const pickCh = S.startChallenge ?? leg.nextChallenge ?? 'none';
     S.nation = E.newNation(S.draftName, S.pickDoc, S.world, S.answers, S.data, Math.random, leg, pickCh);
-    S.pendingLegacy = null; S.startChallenge = null; S.confirmGuard = null;
+    S.pendingLegacy = null; S.startChallenge = null; S.confirmGuard = null; S.entity = null;
     C.saveLegacy(S.nation.legacy);
     E.log(S.nation, `${S.draftName} signs the Accord of Embers under ${DOCTRINES[S.pickDoc].name}, from a ${HOMEWORLDS[S.world].name}.`, 'event');
     S.nation.issue = E.drawIssue(S.nation, S.data, S.market); M.welcome(S.nation, S.market);
@@ -936,7 +1040,7 @@ document.addEventListener('click', async e => {
     C.saveLegacy(leg);
     S.pendingLegacy = leg;
     S.startChallenge = leg.nextChallenge || 'none';
-    S.confirmSeed = false;
+    S.confirmSeed = false; S.entity = null;
     await C.deleteNation().catch(() => {});
     if (!C.isShared()) C.resetLocalMarket();
     S.nation = null;
@@ -947,8 +1051,8 @@ document.addEventListener('click', async e => {
     render(); scrollTo(0, 0);
   }
   if (a === 'signin') { try { await C.signIn(); } catch (err) { toast(err.message || 'Sign-in failed.'); } }
-  if (a === 'signout') { await C.signOut(); C.watchMarket(null); S.nation = adopt(C.localNation()); S.market = await C.getMarket(); S.view = 'title'; render(); }
-  if (a === 'reset') { if (!S.confirmReset) { S.confirmReset = true; render(); return; } await C.deleteNation().catch(() => {}); if (!C.isShared()) C.resetLocalMarket(); S.nation = null; S.market = await C.getMarket(); S.confirmReset = false; S.view = 'lore'; render(); }
+  if (a === 'signout') { S.entity = null; await C.signOut(); C.watchMarket(null); S.nation = adopt(C.localNation()); S.market = await C.getMarket(); S.view = 'title'; render(); }
+  if (a === 'reset') { if (!S.confirmReset) { S.confirmReset = true; render(); return; } S.entity = null; await C.deleteNation().catch(() => {}); if (!C.isShared()) C.resetLocalMarket(); S.nation = null; S.market = await C.getMarket(); S.confirmReset = false; S.view = 'lore'; render(); }
 });
 document.addEventListener('submit', e => {
   if (e.target.id !== 'f1') return; e.preventDefault();
@@ -971,6 +1075,8 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && S.entity) { S.entity = null; renderEntityBubble(); return; }
+  if (S.entity) return;
   if (S.view !== 'game' || S.tab !== 'council' || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
   const n = S.nation;
   if (!n || n.showLast || (!pref.bypass && E.nextDispatchIn(n) > 0 && n.dispatches <= 0)) return;
