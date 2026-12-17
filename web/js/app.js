@@ -536,9 +536,37 @@ function mktItemBtn(n, x) {
   const sub = p ? `Forged · hold ${fmt(n.hold[x.id].q)}` : `You hold ${fmt(n.hold[x.id].q)}`;
   return `<button class="comm" data-comm="${x.id}" aria-pressed="${x.id === S.comm}"><span><b style="color:${x.color}">${x.name}</b><br><span class="small mute">${sub}</span></span><span><span class="px">${fmt(S.market.p[x.id], 2)}</span><br><span class="small ${ch >= 0 ? 'up' : 'dn'}">${sign(ch.toFixed(1))}% · 10 ticks</span></span>${spark(x.id)}</button>`;
 }
+function maxAffordableQty(n, id) {
+  const f = E.fee(n);
+  if (E.blockaded(n) || n.treasury <= 0) return 0;
+  let lo = 0, hi = Math.max(1, Math.floor(n.treasury / Math.max(1, S.market.p[id])) + 1);
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (!E.canTrade(n, id, mid, quote(S.market, id, mid, f))) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+function tradeBlockNote(n, id, qty, f) {
+  if (!(qty > 0)) return 'Enter at least 1 unit to trade.';
+  const q = quote(S.market, id, qty, f), qs = quote(S.market, id, -qty, f);
+  const buyErr = E.canTrade(n, id, qty, q), sellErr = E.canTrade(n, id, -qty, qs);
+  const notes = [];
+  if (buyErr) {
+    const mb = maxAffordableQty(n, id);
+    notes.push(`Buy locked: ${buyErr}${mb > 0 ? ` (max affordable: ${mb})` : ''}`);
+  }
+  if (sellErr) notes.push(`Sell locked: ${sellErr}`);
+  return notes.join(' · ');
+}
 function vMarket() {
   const n = S.nation, c = CN[S.comm], f = E.fee(n), q = quote(S.market, c.id, S.qty, f), qs = quote(S.market, c.id, -S.qty, f);
-  const pl = PLANTS[c.id];
+  const pl = PLANTS[c.id], adv = M.advice(S.market, c.id);
+  const pctVsBase = ((S.market.p[c.id] / c.base) - 1) * 100;
+  const maxBuy = maxAffordableQty(n, c.id), held = n.hold[c.id].q;
+  const buyErr = !(S.qty > 0) ? 'Enter at least 1 unit.' : E.canTrade(n, c.id, S.qty, q);
+  const sellErr = !(S.qty > 0) ? 'Enter at least 1 unit.' : E.canTrade(n, c.id, -S.qty, qs);
+  const statusNote = tradeBlockNote(n, c.id, S.qty, f);
   const originNote = pl
     ? (() => {
         const feeLm = E.mfgFee(n, pl.id);
@@ -546,7 +574,7 @@ function vMarket() {
         const margin = S.market.p[c.id] - inVal - feeLm;
         return `<p class="small"><b>${esc(pl.app)}:</b> Forged in ${esc(pl.name)} (${costLine({ ...pl.in, lm: feeLm })}). Current spot margin over buying inputs: <b class="${margin >= 0 ? 'up' : 'dn'}">${sign(fmt(margin))} Lm/unit</b>.</p>`;
       })()
-    : `<p class="small mute">Raw commodity harvested by Extractors (long-run equilibrium ~${fmt(c.base)} Lm).</p>`;
+    : `<p class="small mute">Raw commodity harvested by Extractors (long-run base ~${fmt(c.base)} Lm).</p>`;
   return `<div class="grid2">${portfolio()}<section class="card"><h2>Lattice market</h2><p class="small mute">${C.isShared() ? 'Shared market: every signed-in leader trades here. Prices move every 5 minutes.' : 'Local market: prices move every 5 minutes and on each turn.'} Fee ${(f * 100).toFixed(1)}%. Big orders move the price against you.</p>
   ${E.blockaded(n) ? '<div class="alert">Your gates are blockaded. Trading reopens when the blockade lifts.</div>' : ''}
   <div class="mkt-sec">Raw Commodities</div>
@@ -555,11 +583,21 @@ function vMarket() {
   ${PRODUCTS.map(x => mktItemBtn(n, x)).join('')}
   </section>
   <section class="card"><h3 style="color:${c.color}">${c.name}</h3>${originNote}<div class="chart" id="chart"></div>
-  <div class="row" style="justify-content:space-between;margin-top:10px"><div class="qty"><button class="step" data-q="-10" aria-label="Ten fewer">−10</button><button class="step" data-q="-1" aria-label="One fewer">−1</button><input id="qty" inputmode="numeric" value="${S.qty}" aria-label="Units"><button class="step" data-q="1" aria-label="One more">+1</button><button class="step" data-q="10" aria-label="Ten more">+10</button><button class="step ghost" data-qmax="1" aria-label="Max units">Max</button></div>
-  <span class="small mute">Treasury ${fmt(n.treasury)} Lm · Held ${fmt(n.hold[c.id].q)}</span></div>
-  <div class="row" style="margin-top:10px"><button class="pri" data-trade="buy" ${E.canTrade(n, c.id, S.qty, q) ? 'disabled' : ''}>Buy · ${fmt(q.cost)} Lm</button><button data-trade="sell" ${E.canTrade(n, c.id, -S.qty, qs) ? 'disabled' : ''}>Sell · ${fmt(-qs.cost)} Lm</button></div>
-  <p class="small mute">Average fill: buy ${fmt(q.avg, 2)}, sell ${fmt(qs.avg, 2)}.</p></section>
-  <section class="card" style="grid-column:1/-1"><h3>Lattice wire</h3>${S.market.ev.length ? S.market.ev.map(e => `<div class="log">${esc(e.text)}</div>`).join('') : '<p class="mute">Quiet lanes. No market news yet.</p>'}</section></div>`;
+  <div class="row" style="justify-content:space-between;margin-top:10px"><div class="qty"><button type="button" class="step" data-qset="1" aria-label="One unit">×1</button><button type="button" class="step" data-q="-1" aria-label="One fewer">−1</button><input id="qty" inputmode="numeric" value="${S.qty}" aria-label="Units"><button type="button" class="step" data-q="1" aria-label="One more">+1</button><button type="button" class="step ghost" data-qmax="buy" aria-label="Max affordable buy">Buy Max (${maxBuy})</button><button type="button" class="step ghost" data-qmax="sell" aria-label="All held units">Sell All (${held})</button></div>
+  <span class="small mute">Treasury ${fmt(n.treasury)} Lm · Held ${fmt(held)}</span></div>
+  <div class="row" style="margin-top:10px"><button type="button" class="pri${buyErr ? ' is-disabled' : ''}" aria-disabled="${buyErr ? 'true' : 'false'}" data-trade="buy">Buy · ${fmt(q.cost)} Lm</button><button type="button" class="${sellErr ? 'is-disabled' : ''}" aria-disabled="${sellErr ? 'true' : 'false'}" data-trade="sell">Sell · ${fmt(-qs.cost)} Lm</button></div>
+  <p class="small mute" id="trade-status" style="margin:6px 0 4px;${statusNote ? 'color:#ffd27a' : 'display:none'}">${esc(statusNote)}</p>
+  <p class="small mute" id="trade-avg" style="margin-bottom:4px">Average fill: buy ${fmt(q.avg, 2)}, sell ${fmt(qs.avg, 2)} · Net after ${(f * 100).toFixed(1)}% fee: buy ${fmt(q.cost / Math.max(1, S.qty), 2)}/u, sell ${fmt(-qs.cost / Math.max(1, S.qty), 2)}/u.</p>
+  <p class="small mute" style="margin-top:0">Desk call: <b>${esc(adv.call)}</b> (${sign(pctVsBase.toFixed(0))}% vs ~${fmt(c.base)} Lm long-run base).</p></section>
+  <section class="card" style="grid-column:1/-1"><h3>Lattice wire</h3>${S.market.ev.length ? S.market.ev.map(e => `<div class="log">${esc(e.text)}</div>`).join('') : '<p class="mute">Quiet lanes. No market news yet.</p>'}</section>
+  <section class="card" style="grid-column:1/-1"><h3>Trading Guide · Buying, Selling &amp; Spread</h3>
+    <p class="small"><b>Why is the sell price always lower than the buy price?</b> Yes, that is normal. Every trade has two layers of spread: a <b>${(f * 100).toFixed(1)}% exchange fee</b> on both sides (you pay +${(f * 100).toFixed(1)}% to buy and keep −${(f * 100).toFixed(1)}% when selling) plus <b>order slippage</b> (buying pushes the price up as you buy; selling pushes it down). Because of this ~${(f * 200).toFixed(1)}%+ round-trip gap, buying and immediately selling always loses Lumen.</p>
+    <ul class="small" style="margin:6px 0 0;padding-left:18px;line-height:1.6">
+      <li><b>Buy low, sell spikes:</b> Prices fluctuate every 5 minutes (or turn) around a long-run base and slowly drift back. Watch the Exchange Desk calls: <b>Buy</b> when price drops <b>15%+ below base</b>, and <b>Sell</b> when price surges <b>20%+ above base</b>.</li>
+      <li><b>Sell free harvest &amp; refined goods:</b> Homeworld Extractors harvest raw stock at zero Lumen cost. Better yet, refine raw goods inside <b>Build → Metallurgy</b> and use <b>Sell Surplus Products</b> in your Portfolio when refined margins are green.</li>
+      <li><b>Watch batch size &amp; lower fees:</b> Huge single orders cause heavy slippage (especially in thinner-liquidity refined products)—sell large stockpiles in smaller batches. Build a <b>Gate Exchange</b> (−0.5% fee) or follow <b>The Wayfare</b> (0.5% fee) to narrow the spread.</li>
+    </ul>
+  </section></div>`;
 }
 function drawChart() {
   const el = $('chart'); if (!el) return;
@@ -577,11 +615,18 @@ function drawChart() {
 }
 async function doTrade(side) {
   if (S.busy) return; const n = S.nation, id = S.comm, qty = side === 'buy' ? S.qty : -S.qty;
-  if (!(S.qty > 0)) return toast('Enter a number of units.');
+  if (!(S.qty > 0)) { audio.cue('alert'); return toast('Enter a number of units.'); }
+  const preQ = quote(S.market, id, qty, E.fee(n));
+  const preErr = E.canTrade(n, id, qty, preQ);
+  if (preErr) {
+    audio.cue('alert');
+    const mb = side === 'buy' ? maxAffordableQty(n, id) : n.hold[id].q;
+    return toast(`${preErr}${mb > 0 ? ` (tap ${side === 'buy' ? `Buy Max (${mb})` : `Sell All (${mb})`})` : ''}`);
+  }
   S.busy = true;
   try {
     const res = await C.marketTrade(m => { const q = quote(m, id, qty, E.fee(n)); const err = E.canTrade(n, id, qty, q); if (err) return { err }; trade(m, id, qty, E.fee(n)); return { q, m: structuredClone(m) }; });
-    if (res.err) toast(res.err); else { E.settle(n, id, qty, res.q); S.market = res.m; audio.cue('trade'); await persist(); toast(`${side === 'buy' ? 'Bought' : 'Sold'} ${S.qty} at ${fmt(res.q.avg, 2)}`); }
+    if (res.err) { audio.cue('alert'); toast(res.err); } else { E.settle(n, id, qty, res.q); S.market = res.m; audio.cue('trade'); await persist(); toast(`${side === 'buy' ? 'Bought' : 'Sold'} ${S.qty} at ${fmt(res.q.avg, 2)}`); }
   } catch (e) { console.error(e); toast('The trade did not go through. Try again.'); }
   S.busy = false; render();
 }
@@ -618,9 +663,9 @@ function vExtractors() {
   const n = S.nation, out = E.output(n), eff = Math.round(E.efficiency(n) * 100), slots = siteSlots(n.tier);
   const sites = n.sites.map((x, i) => { const e = EXTRACTORS[x.type], c = CN[x.type], err = E.canUpgrade(n, i);
     return `<div class="proj"><div><b style="color:${c.color}">${e.name}</b> · level ${x.lvl}${x.type === E.homeProd(n) ? ' <span class="tag">homeworld +50%</span>' : ''}<br><span class="small">${esc(e.verb)}</span></div>
-    <div class="row">${x.lvl < EXTRACTOR_MAX_LVL ? `<button data-up="${i}" ${err ? 'disabled' : ''}>Upgrade · ${costLine(E.siteCost(x.type, x.lvl + 1))}</button>` : '<span class="tag">Max level</span>'}</div></div>`; }).join('');
+    <div class="row">${x.lvl < EXTRACTOR_MAX_LVL ? `<button data-up="${i}" ${err ? 'disabled' : ''}>Upgrade · ${costLine(E.siteCost(x.type, x.lvl + 1))}</button>${err ? `<span class="small mute">${esc(err)}</span>` : ''}` : '<span class="tag">Max level</span>'}</div></div>`; }).join('');
   const newer = Object.entries(EXTRACTORS).map(([k, e]) => { const err = E.canSite(n, k);
-    return `<button class="newsite" data-site="${k}" ${err ? 'disabled' : ''} style="color:${CN[k].color}"><b>${e.name}</b><span class="small" style="color:var(--ink)">${costLine(E.siteCost(k, 1))}</span></button>`; }).join('');
+    return `<button class="newsite" data-site="${k}" ${err ? 'disabled' : ''} style="color:${CN[k].color}"><b>${e.name}</b><span class="small" style="color:var(--ink)">${costLine(E.siteCost(k, 1))}</span>${err ? `<span class="small mute">${esc(err)}</span>` : ''}</button>`; }).join('');
   return `<section class="card"><h2>Extractors</h2>
   <p>Farm the four raw resources. Every decision, industrial plant, project, ship and ascension rite draws on them.</p>
   <div class="row small" style="gap:18px"><span>Sites <b>${n.sites.length}/${slots}</b></span><span>Power <b>${E.gridPower(n)}</b> for <b>${E.siteLevels(n)}</b> levels</span><span>Efficiency <b class="${eff < 100 ? 'dn' : 'up'}">${eff}%</b></span></div>
@@ -970,11 +1015,21 @@ document.addEventListener('click', async e => {
   if (ds.doc) { S.draftName = $('nname')?.value || S.draftName; S.pickDoc = ds.doc; render(); return; }
   if (ds.startch) { S.draftName = $('nname')?.value || S.draftName; S.startChallenge = ds.startch; render(); return; }
   if (ds.world) { S.world = ds.world; render(); return; }
-  if (ds.comm) { S.comm = ds.comm; render(); return; }
+  if (ds.comm) {
+    S.comm = ds.comm;
+    const f = E.fee(n), maxB = maxAffordableQty(n, S.comm), hQ = n.hold[S.comm]?.q || 0;
+    const canB = !E.canTrade(n, S.comm, S.qty, quote(S.market, S.comm, S.qty, f));
+    const canS = !E.canTrade(n, S.comm, -S.qty, quote(S.market, S.comm, -S.qty, f));
+    if (!canB && !canS) S.qty = maxB > 0 ? Math.min(S.qty, maxB) : (hQ > 0 ? Math.min(S.qty, hQ) : 1);
+    render(); return;
+  }
+  if (ds.qset) { S.qty = Math.max(1, +ds.qset); render(); return; }
   if (ds.q) { S.qty = Math.max(1, (+S.qty || 0) + +ds.q); render(); return; }
   if (ds.qmax) {
-    const held = n.hold[S.comm]?.q || 0, px = S.market.p[S.comm] * (1 + E.fee(n)) * 1.05;
-    S.qty = held > 0 ? held : Math.max(1, Math.floor(Math.max(0, n.treasury) / Math.max(1, px)));
+    const held = n.hold[S.comm]?.q || 0;
+    if (ds.qmax === 'sell') S.qty = Math.max(1, held);
+    else if (ds.qmax === 'buy') S.qty = Math.max(1, maxAffordableQty(n, S.comm));
+    else S.qty = held > 0 ? held : Math.max(1, maxAffordableQty(n, S.comm));
     render(); return;
   }
   if (ds.trade) return doTrade(ds.trade);
@@ -1063,9 +1118,18 @@ document.addEventListener('change', e => { const m = e.target.name?.match(/^fq(\
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'qty') {
-    S.qty = Math.max(0, parseInt(t.value, 10) || 0); const f = E.fee(S.nation), q = quote(S.market, S.comm, S.qty, f), qs = quote(S.market, S.comm, -S.qty, f);
-    const [buy, sell] = document.querySelectorAll('[data-trade]'); buy.textContent = `Buy · ${fmt(q.cost)} Lm`; sell.textContent = `Sell · ${fmt(-qs.cost)} Lm`;
-    buy.disabled = !S.qty || !!E.canTrade(S.nation, S.comm, S.qty, q); sell.disabled = !S.qty || !!E.canTrade(S.nation, S.comm, -S.qty, qs);
+    S.qty = Math.max(0, parseInt(t.value, 10) || 0);
+    const f = E.fee(S.nation), q = quote(S.market, S.comm, S.qty, f), qs = quote(S.market, S.comm, -S.qty, f);
+    const [buy, sell] = document.querySelectorAll('[data-trade]');
+    const buyErr = !S.qty || !!E.canTrade(S.nation, S.comm, S.qty, q);
+    const sellErr = !S.qty || !!E.canTrade(S.nation, S.comm, -S.qty, qs);
+    buy.textContent = `Buy · ${fmt(q.cost)} Lm`; sell.textContent = `Sell · ${fmt(-qs.cost)} Lm`;
+    buy.classList.toggle('is-disabled', buyErr); buy.setAttribute('aria-disabled', String(buyErr));
+    sell.classList.toggle('is-disabled', sellErr); sell.setAttribute('aria-disabled', String(sellErr));
+    const st = $('trade-status'), note = tradeBlockNote(S.nation, S.comm, S.qty, f);
+    if (st) { st.textContent = note; st.style.display = note ? 'block' : 'none'; }
+    const avg = $('trade-avg');
+    if (avg) avg.textContent = `Average fill: buy ${fmt(q.avg, 2)}, sell ${fmt(qs.avg, 2)} · Net after ${(f * 100).toFixed(1)}% fee: buy ${fmt(q.cost / Math.max(1, S.qty), 2)}/u, sell ${fmt(-qs.cost / Math.max(1, S.qty), 2)}/u.`;
   }
   const s = t.id?.match(/^send-(\w+)$/);
   if (s) {
@@ -1094,5 +1158,9 @@ setInterval(() => {
 }, 1000);
 const ro = new ResizeObserver(() => { if (S.view === 'game' && S.tab === 'market') drawChart(); });
 ro.observe(document.body);
+
+document.addEventListener('selectstart', e => {
+  if (!/INPUT|TEXTAREA/.test(e.target?.tagName)) e.preventDefault();
+});
 
 boot();
